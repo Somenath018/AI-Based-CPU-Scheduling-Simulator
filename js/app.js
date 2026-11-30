@@ -43,6 +43,7 @@ class AppController {
     this.selectedAlgorithm = 'FCFS';
     this.timeQuantum = 2;
     this.simulationSpeed = 1.0;
+    this.isCtGiven = false; // When true, user can directly input Completion Time
 
     this.currentScheduleResult = null;
     this.simulationEngine = null;
@@ -68,16 +69,25 @@ class AppController {
       quickArrival: document.getElementById('quickArrival'),
       quickBurst: document.getElementById('quickBurst'),
       quickPriority: document.getElementById('quickPriority'),
+      quickCt: document.getElementById('quickCt'),
+      tdQuickCt: document.getElementById('tdQuickCt'),
       btnAddProcess: document.getElementById('btnAddProcess'),
       btnClearAll: document.getElementById('btnClearAll'),
       btnLoadSample: document.getElementById('btnLoadSample'),
       presetSelect: document.getElementById('presetSelect'),
+
+      // CT Given in Question toggle
+      toggleCtGiven: document.getElementById('toggleCtGiven'),
+      lblToggleCtGiven: document.getElementById('lblToggleCtGiven'),
 
       // Dynamic column headers & footers
       thPid: document.getElementById('thPid'),
       thArrival: document.getElementById('thArrival'),
       thBurst: document.getElementById('thBurst'),
       thPriority: document.getElementById('thPriority'),
+      thCompletion: document.getElementById('thCompletion'),
+      thTat: document.getElementById('thTat'),
+      thWt: document.getElementById('thWt'),
       thAction: document.getElementById('thAction'),
       tdQuickPriority: document.getElementById('tdQuickPriority'),
       perfThPriority: document.getElementById('perfThPriority'),
@@ -149,6 +159,28 @@ class AppController {
   }
 
   bindEvents() {
+    // CT Given in question toggle
+    if (this.dom.toggleCtGiven) {
+      this.dom.toggleCtGiven.addEventListener('change', (e) => {
+        this.isCtGiven = e.target.checked;
+        if (this.dom.lblToggleCtGiven) {
+          this.dom.lblToggleCtGiven.classList.toggle('active', this.isCtGiven);
+        }
+        if (this.dom.quickCt) {
+          this.dom.quickCt.disabled = !this.isCtGiven;
+          this.dom.quickCt.placeholder = this.isCtGiven ? 'CT' : 'Auto';
+          this.dom.quickCt.style.opacity = this.isCtGiven ? '1' : '0.65';
+        }
+        this.updateAlgorithmColumnVisibility();
+        this.refreshAll();
+        if (this.isCtGiven) {
+          this.showToast('Enabled: Completion Time (CT) can now be entered directly in the table.', 'info');
+        } else {
+          this.showToast('Reverted: Completion Time is calculated automatically by algorithm.', 'info');
+        }
+      });
+    }
+
     // Add row buttons
     if (this.dom.btnAddRowTop) {
       this.dom.btnAddRowTop.addEventListener('click', () => this.handleAddNewRow());
@@ -194,7 +226,7 @@ class AppController {
       });
     }
 
-    // Simulation playback controls
+    // Simulation playback controls with automatic smooth scroll
     if (this.dom.btnStartSim) {
       this.dom.btnStartSim.addEventListener('click', () => {
         if (this.processes.length === 0) {
@@ -202,7 +234,7 @@ class AppController {
           return;
         }
 
-        // Automatic smooth scroll to the simulation section (no manual scrolling needed)
+        // Automatic smooth scroll to the simulation section
         const simSection = document.getElementById('simulation');
         if (simSection) {
           simSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -256,7 +288,7 @@ class AppController {
     }
 
     // Enter key on quick inputs
-    [this.dom.quickPid, this.dom.quickArrival, this.dom.quickBurst, this.dom.quickPriority].forEach(input => {
+    [this.dom.quickPid, this.dom.quickArrival, this.dom.quickBurst, this.dom.quickPriority, this.dom.quickCt].forEach(input => {
       if (input) {
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
@@ -269,11 +301,11 @@ class AppController {
 
   /* ------------------- Initial Launch & State ------------------- */
   loadState() {
-    // Requirement: On website launch, no processes and all values zero
     this.processes = [];
     this.selectedAlgorithm = 'FCFS';
     this.timeQuantum = 2;
     this.simulationSpeed = 1.0;
+    this.isCtGiven = false;
 
     if (this.dom.inputQuantum) this.dom.inputQuantum.value = this.timeQuantum;
     if (this.dom.selectSpeed) this.dom.selectSpeed.value = String(this.simulationSpeed);
@@ -287,7 +319,8 @@ class AppController {
         processes: this.processes,
         selectedAlgorithm: this.selectedAlgorithm,
         timeQuantum: this.timeQuantum,
-        simulationSpeed: this.simulationSpeed
+        simulationSpeed: this.simulationSpeed,
+        isCtGiven: this.isCtGiven
       };
       sessionStorage.setItem('cpu_sim_session', JSON.stringify(data));
     } catch (e) {
@@ -315,7 +348,7 @@ class AppController {
   updateAlgorithmColumnVisibility() {
     const isPriority = (this.selectedAlgorithm === 'PRIORITY');
 
-    // Process Table Header Visibility & Widths
+    // Process Table Header Visibility
     if (this.dom.thPriority) {
       this.dom.thPriority.style.display = isPriority ? '' : 'none';
     }
@@ -326,40 +359,30 @@ class AppController {
       this.dom.perfThPriority.style.display = isPriority ? '' : 'none';
     }
 
-    if (this.dom.thPid && this.dom.thArrival && this.dom.thBurst && this.dom.thAction) {
-      if (isPriority) {
-        this.dom.thPid.style.width = '18%';
-        this.dom.thArrival.style.width = '24%';
-        this.dom.thBurst.style.width = '24%';
-        if (this.dom.thPriority) this.dom.thPriority.style.width = '20%';
-        this.dom.thAction.style.width = '14%';
-      } else {
-        this.dom.thPid.style.width = '25%';
-        this.dom.thArrival.style.width = '30%';
-        this.dom.thBurst.style.width = '30%';
-        this.dom.thAction.style.width = '15%';
-      }
-    }
-
     // Dynamic Subtitle and Helpful Tips
     if (this.dom.tableSubtitle && this.dom.tableTipText) {
-      switch (this.selectedAlgorithm) {
-        case 'FCFS':
-          this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT)';
-          this.dom.tableTipText.innerHTML = '💡 <strong>FCFS Mode:</strong> Processes execute strictly in order of Arrival Time (AT). Only AT and BT are required.';
-          break;
-        case 'SJF':
-          this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT)';
-          this.dom.tableTipText.innerHTML = '💡 <strong>SJF Mode:</strong> Arrived process with smallest Burst Time (BT) executes next. Priority is not needed.';
-          break;
-        case 'RR':
-          this.dom.tableSubtitle.textContent = `Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT) [Time Quantum: ${this.timeQuantum} ms]`;
-          this.dom.tableTipText.innerHTML = `💡 <strong>Round Robin Mode:</strong> Each process runs up to <strong>${this.timeQuantum} ms</strong> time quantum. Configure Time Quantum in the top bar.`;
-          break;
-        case 'PRIORITY':
-          this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT), Priority (Lower number = Higher Priority)';
-          this.dom.tableTipText.innerHTML = '💡 <strong>Priority Mode:</strong> Enter Process Priority in the column (e.g., 1 is higher priority than 2).';
-          break;
+      if (this.isCtGiven) {
+        this.dom.tableSubtitle.textContent = 'Mode: Completion Time Given — Enter AT, BT, and CT directly to calculate Turnaround & Waiting times';
+        this.dom.tableTipText.innerHTML = '💡 <strong>CT Given Mode:</strong> Enter the Completion Time provided in your question. TAT (CT - AT) and WT (TAT - BT) are computed immediately.';
+      } else {
+        switch (this.selectedAlgorithm) {
+          case 'FCFS':
+            this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT)';
+            this.dom.tableTipText.innerHTML = '💡 <strong>FCFS Mode:</strong> Processes execute in order of Arrival Time (AT). Completion Time (CT), TAT, and WT calculate automatically.';
+            break;
+          case 'SJF':
+            this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT)';
+            this.dom.tableTipText.innerHTML = '💡 <strong>SJF Mode:</strong> Arrived process with smallest Burst Time (BT) executes next. Completion Time (CT) is computed automatically.';
+            break;
+          case 'RR':
+            this.dom.tableSubtitle.textContent = `Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT) [Time Quantum: ${this.timeQuantum} ms]`;
+            this.dom.tableTipText.innerHTML = `💡 <strong>Round Robin Mode:</strong> Each process runs up to <strong>${this.timeQuantum} ms</strong> time quantum. Completion Time (CT) is derived from round-robin scheduling.`;
+            break;
+          case 'PRIORITY':
+            this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT), Priority (Lower number = Higher Priority)';
+            this.dom.tableTipText.innerHTML = '💡 <strong>Priority Mode:</strong> Enter Process Priority in the column (e.g. 1 is highest priority). Completion Time (CT) is calculated based on priority.';
+            break;
+        }
       }
     }
   }
@@ -374,6 +397,7 @@ class AppController {
     if (this.dom.quickArrival) this.dom.quickArrival.value = '0';
     if (this.dom.quickBurst) this.dom.quickBurst.value = '4';
     if (this.dom.quickPriority) this.dom.quickPriority.value = '1';
+    if (this.dom.quickCt) this.dom.quickCt.value = '';
   }
 
   handleAddNewRow() {
@@ -384,12 +408,18 @@ class AppController {
     const newPid = `P${count}`;
     const defaultArrival = this.processes.length > 0 ? (this.processes[this.processes.length - 1].arrivalTime + 1) : 0;
 
-    this.processes.push({
+    const newProc = {
       pid: newPid,
       arrivalTime: defaultArrival,
       burstTime: 4,
       priority: 1
-    });
+    };
+
+    if (this.isCtGiven) {
+      newProc.givenCt = defaultArrival + 4;
+    }
+
+    this.processes.push(newProc);
 
     this.suggestNextQuickPid();
     this.saveState();
@@ -414,6 +444,16 @@ class AppController {
     const priority = this.selectedAlgorithm === 'PRIORITY'
       ? parseInt(this.dom.quickPriority ? this.dom.quickPriority.value : '1', 10)
       : 1;
+
+    let givenCt = undefined;
+    if (this.isCtGiven && this.dom.quickCt && this.dom.quickCt.value.trim() !== '') {
+      givenCt = parseInt(this.dom.quickCt.value, 10);
+      if (isNaN(givenCt) || givenCt < arrival) {
+        this.showToast('Given Completion Time (CT) cannot be less than Arrival Time.', 'error');
+        this.dom.quickCt.focus();
+        return;
+      }
+    }
 
     if (!rawPid) {
       this.showToast('Process ID cannot be empty.', 'error');
@@ -445,12 +485,18 @@ class AppController {
       return;
     }
 
-    this.processes.push({
+    const procObj = {
       pid: rawPid,
       arrivalTime: arrival,
       burstTime: burst,
       priority: isNaN(priority) ? 1 : priority
-    });
+    };
+
+    if (this.isCtGiven) {
+      procObj.givenCt = givenCt !== undefined ? givenCt : (arrival + burst);
+    }
+
+    this.processes.push(procObj);
 
     this.suggestNextQuickPid();
     this.saveState();
@@ -487,8 +533,12 @@ class AppController {
 
   /* ------------------- Render & Refresh ------------------- */
   refreshAll() {
+    this.executeSchedule();
     this.renderProcessTable();
-    this.recalculateTelemetry();
+    this.renderSimulationMonitorInitial();
+    this.renderPerformanceSection();
+    this.renderComparisonSection();
+    this.renderAIRecommendation();
   }
 
   renderProcessTable() {
@@ -497,7 +547,7 @@ class AppController {
     tbody.innerHTML = '';
 
     const isPriority = (this.selectedAlgorithm === 'PRIORITY');
-    const colSpan = isPriority ? 5 : 4;
+    const colSpan = isPriority ? 8 : 7;
 
     if (this.processes.length === 0) {
       tbody.innerHTML = `
@@ -515,8 +565,19 @@ class AppController {
       return;
     }
 
+    const scheduledResults = this.currentScheduleResult?.processResults || [];
+
     this.processes.forEach(p => {
       const color = getProcessColor(p.pid);
+      const res = scheduledResults.find(r => r.pid === p.pid);
+
+      const ctVal = this.isCtGiven 
+        ? (p.givenCt !== undefined ? p.givenCt : (res ? res.completionTime : (p.arrivalTime + p.burstTime)))
+        : (res ? res.completionTime : 0);
+
+      const tatVal = res ? res.turnaroundTime : Math.max(0, ctVal - p.arrivalTime);
+      const wtVal = res ? res.waitingTime : Math.max(0, tatVal - p.burstTime);
+
       const tr = document.createElement('tr');
       tr.dataset.pid = p.pid;
 
@@ -535,6 +596,18 @@ class AppController {
         <td class="col-priority" style="display: ${isPriority ? '' : 'none'};">
           <input type="number" class="table-cell-input proc-prio" data-pid="${p.pid}" value="${p.priority}" title="Priority">
         </td>
+        <td>
+          ${this.isCtGiven 
+            ? `<input type="number" min="0" class="table-cell-input proc-ct" data-pid="${p.pid}" value="${ctVal}" title="Given Completion Time" placeholder="CT">`
+            : `<span class="cell-result-badge cyan proc-ct-badge">${ctVal} ms</span>`
+          }
+        </td>
+        <td>
+          <span class="cell-result-badge proc-tat-badge">${tatVal} ms</span>
+        </td>
+        <td>
+          <span class="cell-result-badge emerald proc-wt-badge">${wtVal} ms</span>
+        </td>
         <td style="text-align: center;">
           <button class="btn-icon delete" title="Remove ${p.pid}" data-pid="${p.pid}">
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -548,6 +621,7 @@ class AppController {
       const atInput = tr.querySelector('.proc-at');
       const btInput = tr.querySelector('.proc-bt');
       const prioInput = tr.querySelector('.proc-prio');
+      const ctInput = tr.querySelector('.proc-ct');
       const delBtn = tr.querySelector('.btn-icon.delete');
 
       const handleCellChange = () => {
@@ -559,17 +633,24 @@ class AppController {
         p.burstTime = isNaN(btVal) || btVal <= 0 ? 1 : btVal;
         p.priority = isNaN(prioVal) ? 1 : prioVal;
 
+        if (this.isCtGiven && ctInput) {
+          const rawCt = parseInt(ctInput.value, 10);
+          p.givenCt = isNaN(rawCt) ? (p.arrivalTime + p.burstTime) : rawCt;
+          ctInput.value = p.givenCt;
+        }
+
         atInput.value = p.arrivalTime;
         btInput.value = p.burstTime;
         prioInput.value = p.priority;
 
         this.saveState();
-        this.recalculateTelemetry();
+        this.recalculateTelemetry(true); // Update other values without destroying input table DOM
       };
 
       atInput.addEventListener('input', handleCellChange);
       btInput.addEventListener('input', handleCellChange);
       if (prioInput) prioInput.addEventListener('input', handleCellChange);
+      if (ctInput) ctInput.addEventListener('input', handleCellChange);
 
       delBtn.addEventListener('click', () => this.handleDeleteProcess(p.pid));
 
@@ -577,8 +658,25 @@ class AppController {
     });
   }
 
-  recalculateTelemetry() {
+  recalculateTelemetry(updateTableBadgesOnly = false) {
     this.executeSchedule();
+
+    if (updateTableBadgesOnly && !this.isCtGiven) {
+      // Just update CT, TAT, WT badges in place so user typing doesn't lose focus
+      const scheduledResults = this.currentScheduleResult?.processResults || [];
+      scheduledResults.forEach(res => {
+        const row = this.dom.processTableBody.querySelector(`tr[data-pid="${res.pid}"]`);
+        if (row) {
+          const ctBadge = row.querySelector('.proc-ct-badge');
+          const tatBadge = row.querySelector('.proc-tat-badge');
+          const wtBadge = row.querySelector('.proc-wt-badge');
+          if (ctBadge) ctBadge.textContent = `${res.completionTime} ms`;
+          if (tatBadge) tatBadge.textContent = `${res.turnaroundTime} ms`;
+          if (wtBadge) wtBadge.textContent = `${res.waitingTime} ms`;
+        }
+      });
+    }
+
     this.renderSimulationMonitorInitial();
     this.renderPerformanceSection();
     this.renderComparisonSection();
@@ -586,17 +684,110 @@ class AppController {
   }
 
   executeSchedule() {
-    this.currentScheduleResult = runAlgorithm(
-      this.selectedAlgorithm,
-      this.processes,
-      this.timeQuantum
-    );
+    if (this.isCtGiven && this.processes.length > 0) {
+      this.currentScheduleResult = this.computeScheduleFromGivenCt();
+    } else {
+      this.currentScheduleResult = runAlgorithm(
+        this.selectedAlgorithm,
+        this.processes,
+        this.timeQuantum
+      );
+    }
 
     // Render Gantt
     renderGanttChart(this.dom.ganttContainer, this.currentScheduleResult.timeline);
 
     // Load into simulation engine
     this.simulationEngine.load(this.currentScheduleResult, this.processes);
+  }
+
+  /**
+   * Generates mathematical schedule when Completion Times are directly given in the question.
+   */
+  computeScheduleFromGivenCt() {
+    if (!this.processes || this.processes.length === 0) {
+      return {
+        timeline: [],
+        processResults: [],
+        metrics: {
+          avgWaitingTime: 0,
+          avgTurnaroundTime: 0,
+          avgResponseTime: 0,
+          totalExecutionTime: 0,
+          cpuUtilization: 0,
+          throughput: 0
+        }
+      };
+    }
+
+    const sorted = [...this.processes].sort((a, b) => {
+      const ctA = a.givenCt !== undefined ? a.givenCt : (a.arrivalTime + a.burstTime);
+      const ctB = b.givenCt !== undefined ? b.givenCt : (b.arrivalTime + b.burstTime);
+      return ctA - ctB;
+    });
+
+    let currentTime = 0;
+    const timeline = [];
+    const processResults = [];
+
+    sorted.forEach(p => {
+      const ct = p.givenCt !== undefined ? p.givenCt : (p.arrivalTime + p.burstTime);
+      const tat = Math.max(0, ct - p.arrivalTime);
+      const wt = Math.max(0, tat - p.burstTime);
+      const start = Math.max(p.arrivalTime, ct - p.burstTime);
+      const rt = Math.max(0, start - p.arrivalTime);
+
+      if (currentTime < start) {
+        timeline.push({
+          pid: 'IDLE',
+          start: currentTime,
+          end: start,
+          isIdle: true
+        });
+      }
+
+      timeline.push({
+        pid: p.pid,
+        start,
+        end: ct,
+        isIdle: false
+      });
+
+      currentTime = ct;
+
+      processResults.push({
+        pid: p.pid,
+        arrivalTime: p.arrivalTime,
+        burstTime: p.burstTime,
+        priority: p.priority,
+        completionTime: ct,
+        turnaroundTime: tat,
+        waitingTime: wt,
+        responseTime: rt
+      });
+    });
+
+    const n = processResults.length;
+    const totalWaitingTime = processResults.reduce((s, p) => s + p.waitingTime, 0);
+    const totalTurnaroundTime = processResults.reduce((s, p) => s + p.turnaroundTime, 0);
+    const totalResponseTime = processResults.reduce((s, p) => s + p.responseTime, 0);
+    const totalExecutionTime = timeline.length > 0 ? timeline[timeline.length - 1].end : 0;
+    const busyTime = timeline.reduce((s, slice) => s + (slice.isIdle ? 0 : (slice.end - slice.start)), 0);
+    const cpuUtil = totalExecutionTime > 0 ? (busyTime / totalExecutionTime) * 100 : 0;
+    const throughput = totalExecutionTime > 0 ? (n / totalExecutionTime) : 0;
+
+    return {
+      timeline,
+      processResults,
+      metrics: {
+        avgWaitingTime: Number((totalWaitingTime / n).toFixed(2)),
+        avgTurnaroundTime: Number((totalTurnaroundTime / n).toFixed(2)),
+        avgResponseTime: Number((totalResponseTime / n).toFixed(2)),
+        totalExecutionTime,
+        cpuUtilization: Number(cpuUtil.toFixed(2)),
+        throughput: Number(throughput.toFixed(4))
+      }
+    };
   }
 
   renderSimulationMonitorInitial() {

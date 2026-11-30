@@ -141,7 +141,7 @@
       </div>
     </section>
 
-    <!-- Process Input Table (Dynamically shows Priority only if Priority algorithm is selected) -->
+    <!-- Process Input Table (Dynamically shows Priority only if Priority algorithm is selected; shows CT/TAT/WT and allows direct CT input) -->
     <section id="processes" class="card">
       <div class="card-header">
         <div class="card-title-group">
@@ -153,6 +153,12 @@
         </div>
 
         <div class="preset-buttons-group">
+          <!-- CT Given in Question Toggle -->
+          <label class="toggle-pill" id="lblToggleCtGiven" title="Check this if Completion Time is already provided in your question">
+            <input type="checkbox" id="toggleCtGiven">
+            <span>CT Given in Question</span>
+          </label>
+
           <button id="btnAddRowTop" class="btn btn-primary">
             <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -179,11 +185,14 @@
         <table class="os-table input-table">
           <thead>
             <tr>
-              <th id="thPid" style="width: 25%;">Process (PID)</th>
-              <th id="thArrival" style="width: 30%;">Arrival Time (AT)</th>
-              <th id="thBurst" style="width: 30%;">Burst Time (BT)</th>
-              <th id="thPriority" style="width: 25%; display: none;">Priority <span class="header-hint">(Lower = Higher)</span></th>
-              <th id="thAction" style="width: 15%; text-align: center;">Action</th>
+              <th id="thPid">Process</th>
+              <th id="thArrival">Arrival Time (AT)</th>
+              <th id="thBurst">Burst Time (BT)</th>
+              <th id="thPriority" style="display: none;">Priority <span class="header-hint">(Lower = Higher)</span></th>
+              <th id="thCompletion">Completion Time (CT)</th>
+              <th id="thTat">Turnaround (TAT)</th>
+              <th id="thWt">Waiting (WT)</th>
+              <th id="thAction" style="text-align: center;">Action</th>
             </tr>
           </thead>
           <tbody id="processTableBody">
@@ -203,6 +212,11 @@
               <td id="tdQuickPriority" style="display: none;">
                 <input type="number" id="quickPriority" class="table-cell-input" min="0" placeholder="1" value="1">
               </td>
+              <td id="tdQuickCt">
+                <input type="number" id="quickCt" class="table-cell-input" min="0" placeholder="Auto" disabled style="opacity: 0.65;">
+              </td>
+              <td><span style="font-size: 0.75rem; color: var(--text-dim); text-align: center; display: block;">Auto</span></td>
+              <td><span style="font-size: 0.75rem; color: var(--text-dim); text-align: center; display: block;">Auto</span></td>
               <td style="text-align: center;">
                 <button id="btnAddProcess" class="btn btn-success btn-sm" style="width: 100%; white-space: nowrap;">
                   + Add Row
@@ -214,7 +228,7 @@
       </div>
 
       <div class="table-tip-bar">
-        <span id="tableTipText">💡 <strong>Quick Question Input:</strong> Edit <strong>Arrival Time (AT)</strong> or <strong>Burst Time (BT)</strong> directly inside any table cell, or click <strong>"+ Add Process Row"</strong> to insert a new process for your question.</span>
+        <span id="tableTipText">💡 <strong>Quick Question Input:</strong> Edit <strong>Arrival Time (AT)</strong> or <strong>Burst Time (BT)</strong> directly inside any table cell. Completion Time (CT), TAT, and WT calculate automatically in the table! If your question already gives CT, turn on <strong>"CT Given in Question"</strong>.</span>
       </div>
     </section>
 
