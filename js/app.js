@@ -55,12 +55,13 @@ class AppController {
     this.initSimulationEngine();
     this.bindEvents();
     this.loadState();
+    this.updateAlgorithmColumnVisibility();
     this.refreshAll();
   }
 
   cacheDom() {
     this.dom = {
-      // Process in-table inputs
+      // Process in-table inputs & dynamic headers
       processTableBody: document.getElementById('processTableBody'),
       btnAddRowTop: document.getElementById('btnAddRowTop'),
       quickPid: document.getElementById('quickPid'),
@@ -71,6 +72,17 @@ class AppController {
       btnClearAll: document.getElementById('btnClearAll'),
       btnLoadSample: document.getElementById('btnLoadSample'),
       presetSelect: document.getElementById('presetSelect'),
+
+      // Dynamic column headers & footers
+      thPid: document.getElementById('thPid'),
+      thArrival: document.getElementById('thArrival'),
+      thBurst: document.getElementById('thBurst'),
+      thPriority: document.getElementById('thPriority'),
+      thAction: document.getElementById('thAction'),
+      tdQuickPriority: document.getElementById('tdQuickPriority'),
+      perfThPriority: document.getElementById('perfThPriority'),
+      tableSubtitle: document.getElementById('tableSubtitle'),
+      tableTipText: document.getElementById('tableTipText'),
 
       // Algorithm controls
       algoPills: document.querySelectorAll('.algo-pill'),
@@ -176,6 +188,7 @@ class AppController {
           return;
         }
         this.timeQuantum = val;
+        this.updateAlgorithmColumnVisibility();
         this.saveState();
         this.recalculateTelemetry();
       });
@@ -243,7 +256,7 @@ class AppController {
 
   /* ------------------- Initial Launch & State ------------------- */
   loadState() {
-    // Requirement 1: On website launch, no processes and all values zero
+    // Requirement: On website launch, no processes and all values zero
     this.processes = [];
     this.selectedAlgorithm = 'FCFS';
     this.timeQuantum = 2;
@@ -281,8 +294,61 @@ class AppController {
       this.dom.quantumContainer.style.display = isRR ? 'flex' : 'none';
     }
 
+    this.updateAlgorithmColumnVisibility();
     this.saveState();
-    this.recalculateTelemetry();
+    this.refreshAll();
+  }
+
+  updateAlgorithmColumnVisibility() {
+    const isPriority = (this.selectedAlgorithm === 'PRIORITY');
+
+    // Process Table Header Visibility & Widths
+    if (this.dom.thPriority) {
+      this.dom.thPriority.style.display = isPriority ? '' : 'none';
+    }
+    if (this.dom.tdQuickPriority) {
+      this.dom.tdQuickPriority.style.display = isPriority ? '' : 'none';
+    }
+    if (this.dom.perfThPriority) {
+      this.dom.perfThPriority.style.display = isPriority ? '' : 'none';
+    }
+
+    if (this.dom.thPid && this.dom.thArrival && this.dom.thBurst && this.dom.thAction) {
+      if (isPriority) {
+        this.dom.thPid.style.width = '18%';
+        this.dom.thArrival.style.width = '24%';
+        this.dom.thBurst.style.width = '24%';
+        if (this.dom.thPriority) this.dom.thPriority.style.width = '20%';
+        this.dom.thAction.style.width = '14%';
+      } else {
+        this.dom.thPid.style.width = '25%';
+        this.dom.thArrival.style.width = '30%';
+        this.dom.thBurst.style.width = '30%';
+        this.dom.thAction.style.width = '15%';
+      }
+    }
+
+    // Dynamic Subtitle and Helpful Tips
+    if (this.dom.tableSubtitle && this.dom.tableTipText) {
+      switch (this.selectedAlgorithm) {
+        case 'FCFS':
+          this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT)';
+          this.dom.tableTipText.innerHTML = '💡 <strong>FCFS Mode:</strong> Processes execute strictly in order of Arrival Time (AT). Only AT and BT are required.';
+          break;
+        case 'SJF':
+          this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT)';
+          this.dom.tableTipText.innerHTML = '💡 <strong>SJF Mode:</strong> Arrived process with smallest Burst Time (BT) executes next. Priority is not needed.';
+          break;
+        case 'RR':
+          this.dom.tableSubtitle.textContent = `Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT) [Time Quantum: ${this.timeQuantum} ms]`;
+          this.dom.tableTipText.innerHTML = `💡 <strong>Round Robin Mode:</strong> Each process runs up to <strong>${this.timeQuantum} ms</strong> time quantum. Configure Time Quantum in the top bar.`;
+          break;
+        case 'PRIORITY':
+          this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT), Priority (Lower number = Higher Priority)';
+          this.dom.tableTipText.innerHTML = '💡 <strong>Priority Mode:</strong> Enter Process Priority in the column (e.g., 1 is higher priority than 2).';
+          break;
+      }
+    }
   }
 
   /* ------------------- In-Table Process Management ------------------- */
@@ -332,7 +398,9 @@ class AppController {
     const rawPid = (this.dom.quickPid ? this.dom.quickPid.value : '').trim();
     const arrival = parseInt(this.dom.quickArrival ? this.dom.quickArrival.value : '0', 10);
     const burst = parseInt(this.dom.quickBurst ? this.dom.quickBurst.value : '4', 10);
-    const priority = parseInt(this.dom.quickPriority ? this.dom.quickPriority.value : '1', 10);
+    const priority = this.selectedAlgorithm === 'PRIORITY'
+      ? parseInt(this.dom.quickPriority ? this.dom.quickPriority.value : '1', 10)
+      : 1;
 
     if (!rawPid) {
       this.showToast('Process ID cannot be empty.', 'error');
@@ -358,7 +426,7 @@ class AppController {
       return;
     }
 
-    if (isNaN(priority)) {
+    if (this.selectedAlgorithm === 'PRIORITY' && isNaN(priority)) {
       this.showToast('Priority must be a valid integer.', 'error');
       if (this.dom.quickPriority) this.dom.quickPriority.focus();
       return;
@@ -368,7 +436,7 @@ class AppController {
       pid: rawPid,
       arrivalTime: arrival,
       burstTime: burst,
-      priority
+      priority: isNaN(priority) ? 1 : priority
     });
 
     this.suggestNextQuickPid();
@@ -415,10 +483,13 @@ class AppController {
     if (!tbody) return;
     tbody.innerHTML = '';
 
+    const isPriority = (this.selectedAlgorithm === 'PRIORITY');
+    const colSpan = isPriority ? 5 : 4;
+
     if (this.processes.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="5" class="empty-table-cell">
+          <td colspan="${colSpan}" class="empty-table-cell">
             <div class="empty-table-msg">
               <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -448,7 +519,7 @@ class AppController {
         <td>
           <input type="number" min="1" class="table-cell-input proc-bt" data-pid="${p.pid}" value="${p.burstTime}" title="Burst Time">
         </td>
-        <td>
+        <td class="col-priority" style="display: ${isPriority ? '' : 'none'};">
           <input type="number" class="table-cell-input proc-prio" data-pid="${p.pid}" value="${p.priority}" title="Priority">
         </td>
         <td style="text-align: center;">
@@ -485,7 +556,7 @@ class AppController {
 
       atInput.addEventListener('input', handleCellChange);
       btInput.addEventListener('input', handleCellChange);
-      prioInput.addEventListener('input', handleCellChange);
+      if (prioInput) prioInput.addEventListener('input', handleCellChange);
 
       delBtn.addEventListener('click', () => this.handleDeleteProcess(p.pid));
 
@@ -593,6 +664,8 @@ class AppController {
   renderPerformanceSection() {
     const res = this.currentScheduleResult;
     const metrics = res.metrics;
+    const isPriority = (this.selectedAlgorithm === 'PRIORITY');
+    const totalCols = isPriority ? 8 : 7;
 
     // Stat Cards
     this.dom.statTotalTime.innerHTML = `${metrics.totalExecutionTime} <span class="stat-unit">ms</span>`;
@@ -607,7 +680,7 @@ class AppController {
     tbody.innerHTML = '';
 
     if (this.processes.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-dim); padding: 1.75rem;">No processes in system. Enter processes in the table above.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center; color: var(--text-dim); padding: 1.75rem;">No processes in system. Enter processes in the table above.</td></tr>`;
       return;
     }
 
@@ -622,7 +695,7 @@ class AppController {
         </td>
         <td>${p.arrivalTime}</td>
         <td>${p.burstTime}</td>
-        <td>${p.priority}</td>
+        <td class="perf-col-priority" style="display: ${isPriority ? '' : 'none'}; font-weight: 600;">${p.priority}</td>
         <td style="font-weight: 600; color: var(--accent-cyan);">${p.completionTime}</td>
         <td style="font-weight: 600;">${p.turnaroundTime}</td>
         <td style="font-weight: 600; color: ${p.waitingTime === 0 ? 'var(--accent-emerald)' : 'inherit'};">${p.waitingTime}</td>
