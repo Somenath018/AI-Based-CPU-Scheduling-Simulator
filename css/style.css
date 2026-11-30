@@ -551,23 +551,78 @@ body {
   color: #ef4444;
 }
 
-/* Inline Add Process Form */
-.process-input-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) auto;
-  gap: 0.75rem;
-  align-items: flex-end;
-  background: rgba(15, 23, 42, 0.6);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: 1rem;
-  margin-top: 1rem;
+/* In-Table Process Input Styles */
+.input-table th {
+  background: rgba(15, 23, 42, 0.98);
 }
 
-.input-field-group {
+.header-hint {
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  font-weight: normal;
+  text-transform: none;
+}
+
+.table-cell-input {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(51, 65, 85, 0.85);
+  border-radius: var(--radius-sm);
+  color: #ffffff;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  width: 100%;
+  transition: all var(--transition-fast);
+}
+
+.table-cell-input:focus {
+  outline: none;
+  border-color: var(--accent-blue);
+  background: rgba(30, 41, 59, 0.98);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
+
+.table-cell-input::placeholder {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.quick-add-row {
+  background: rgba(15, 23, 42, 0.9);
+  border-top: 2px solid rgba(51, 65, 85, 0.65);
+}
+
+.quick-add-row td {
+  padding: 0.75rem 0.65rem;
+}
+
+.btn-sm {
+  padding: 0.45rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.empty-table-cell {
+  text-align: center;
+  padding: 2.25rem 1rem !important;
+  color: var(--text-dim);
+}
+
+.empty-table-msg {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  font-size: 0.875rem;
+}
+
+.table-tip-bar {
+  margin-top: 0.85rem;
+  padding: 0.65rem 0.95rem;
+  background: rgba(15, 23, 42, 0.5);
+  border: 1px dashed rgba(51, 65, 85, 0.6);
+  border-radius: var(--radius-md);
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
 .input-label {

@@ -8,7 +8,7 @@ import { SimulationEngine } from './simulation.js';
 import { renderComparisonChart } from './charts.js';
 import { generateRecommendation } from './aiRecommender.js';
 
-// Default / Preset Datasets
+// Benchmark Presets for Questions
 const PRESETS = {
   standard: [
     { pid: 'P1', arrivalTime: 0, burstTime: 5, priority: 3 },
@@ -39,11 +39,10 @@ const PRESETS = {
 
 class AppController {
   constructor() {
-    this.processes = [];
+    this.processes = []; // Always 0 processes initially on launch
     this.selectedAlgorithm = 'FCFS';
     this.timeQuantum = 2;
     this.simulationSpeed = 1.0;
-    this.editingPid = null;
 
     this.currentScheduleResult = null;
     this.simulationEngine = null;
@@ -61,12 +60,13 @@ class AppController {
 
   cacheDom() {
     this.dom = {
-      // Process inputs
+      // Process in-table inputs
       processTableBody: document.getElementById('processTableBody'),
-      inputPid: document.getElementById('inputPid'),
-      inputArrival: document.getElementById('inputArrival'),
-      inputBurst: document.getElementById('inputBurst'),
-      inputPriority: document.getElementById('inputPriority'),
+      btnAddRowTop: document.getElementById('btnAddRowTop'),
+      quickPid: document.getElementById('quickPid'),
+      quickArrival: document.getElementById('quickArrival'),
+      quickBurst: document.getElementById('quickBurst'),
+      quickPriority: document.getElementById('quickPriority'),
       btnAddProcess: document.getElementById('btnAddProcess'),
       btnClearAll: document.getElementById('btnClearAll'),
       btnLoadSample: document.getElementById('btnLoadSample'),
@@ -131,24 +131,34 @@ class AppController {
       onTick: (state) => this.handleSimulationTick(state),
       onStateChange: (state) => this.handleSimulationStateChange(state),
       onFinish: () => {
-        this.showToast('Simulation completed successfully!', 'success');
+        this.showToast('Simulation finished.', 'success');
       }
     });
   }
 
   bindEvents() {
-    // Process form
-    this.dom.btnAddProcess.addEventListener('click', () => this.handleSaveProcess());
-    this.dom.btnClearAll.addEventListener('click', () => this.handleClearAll());
-    this.dom.btnLoadSample.addEventListener('click', () => this.handleLoadPreset());
+    // Add row buttons
+    if (this.dom.btnAddRowTop) {
+      this.dom.btnAddRowTop.addEventListener('click', () => this.handleAddNewRow());
+    }
+    if (this.dom.btnAddProcess) {
+      this.dom.btnAddProcess.addEventListener('click', () => this.handleQuickAdd());
+    }
 
+    // Presets and Clear
+    if (this.dom.btnClearAll) {
+      this.dom.btnClearAll.addEventListener('click', () => this.handleClearAll());
+    }
+    if (this.dom.btnLoadSample) {
+      this.dom.btnLoadSample.addEventListener('click', () => this.handleLoadPreset());
+    }
     if (this.dom.presetSelect) {
       this.dom.presetSelect.addEventListener('change', () => this.handleLoadPreset());
     }
 
     // Algorithm selection
     this.dom.algoPills.forEach(pill => {
-      pill.addEventListener('click', (e) => {
+      pill.addEventListener('click', () => {
         const algo = pill.dataset.algo;
         if (algo) {
           this.setAlgorithm(algo);
@@ -157,54 +167,94 @@ class AppController {
     });
 
     // Time quantum input
-    this.dom.inputQuantum.addEventListener('change', (e) => {
-      const val = parseInt(e.target.value, 10);
-      if (isNaN(val) || val <= 0) {
-        this.showToast('Time Quantum must be a positive integer (> 0).', 'error');
-        this.dom.inputQuantum.value = this.timeQuantum;
-        return;
-      }
-      this.timeQuantum = val;
-      this.saveState();
-      this.refreshAll();
-    });
+    if (this.dom.inputQuantum) {
+      this.dom.inputQuantum.addEventListener('change', (e) => {
+        const val = parseInt(e.target.value, 10);
+        if (isNaN(val) || val <= 0) {
+          this.showToast('Time Quantum must be a positive integer (> 0).', 'error');
+          this.dom.inputQuantum.value = this.timeQuantum;
+          return;
+        }
+        this.timeQuantum = val;
+        this.saveState();
+        this.recalculateTelemetry();
+      });
+    }
 
     // Simulation playback controls
-    this.dom.btnStartSim.addEventListener('click', () => this.simulationEngine.start());
-    this.dom.btnPauseSim.addEventListener('click', () => this.simulationEngine.pause());
-    this.dom.btnResumeSim.addEventListener('click', () => this.simulationEngine.resume());
-    this.dom.btnResetSim.addEventListener('click', () => this.simulationEngine.reset());
+    if (this.dom.btnStartSim) {
+      this.dom.btnStartSim.addEventListener('click', () => {
+        if (this.processes.length === 0) {
+          this.showToast('Please add processes to the table before running the simulation.', 'error');
+          return;
+        }
+        this.simulationEngine.start();
+      });
+    }
 
-    this.dom.selectSpeed.addEventListener('change', (e) => {
-      const speed = parseFloat(e.target.value);
-      this.simulationSpeed = speed;
-      this.simulationEngine.setSpeed(speed);
-    });
+    if (this.dom.btnPauseSim) {
+      this.dom.btnPauseSim.addEventListener('click', () => this.simulationEngine.pause());
+    }
+    if (this.dom.btnResumeSim) {
+      this.dom.btnResumeSim.addEventListener('click', () => this.simulationEngine.resume());
+    }
+    if (this.dom.btnResetSim) {
+      this.dom.btnResetSim.addEventListener('click', () => this.simulationEngine.reset());
+    }
+
+    if (this.dom.selectSpeed) {
+      this.dom.selectSpeed.addEventListener('change', (e) => {
+        const speed = parseFloat(e.target.value);
+        this.simulationSpeed = speed;
+        this.simulationEngine.setSpeed(speed);
+      });
+    }
 
     // AI apply button
-    this.dom.btnApplyAiRecommendation.addEventListener('click', () => {
-      const rec = generateRecommendation(this.processes, this.timeQuantum);
-      if (rec && rec.recommendedAlgorithm) {
-        this.setAlgorithm(rec.recommendedAlgorithm);
-        if (rec.recommendedAlgorithm === 'RR' && rec.suggestedQuantum) {
-          this.timeQuantum = rec.suggestedQuantum;
-          this.dom.inputQuantum.value = rec.suggestedQuantum;
+    if (this.dom.btnApplyAiRecommendation) {
+      this.dom.btnApplyAiRecommendation.addEventListener('click', () => {
+        if (this.processes.length === 0) {
+          this.showToast('Please add processes first.', 'info');
+          return;
         }
-        this.showToast(`Applied ${rec.recommendedAlgorithm} as recommended!`, 'info');
-      }
-    });
-
-    // Keyboard enter on inputs
-    [this.dom.inputPid, this.dom.inputArrival, this.dom.inputBurst, this.dom.inputPriority].forEach(input => {
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          this.handleSaveProcess();
+        const rec = generateRecommendation(this.processes, this.timeQuantum);
+        if (rec && rec.recommendedAlgorithm && rec.recommendedAlgorithm !== '—') {
+          this.setAlgorithm(rec.recommendedAlgorithm);
+          if (rec.recommendedAlgorithm === 'RR' && rec.suggestedQuantum) {
+            this.timeQuantum = rec.suggestedQuantum;
+            if (this.dom.inputQuantum) this.dom.inputQuantum.value = rec.suggestedQuantum;
+          }
+          this.showToast(`Applied ${rec.recommendedAlgorithm} as recommended!`, 'info');
         }
       });
+    }
+
+    // Enter key on quick inputs
+    [this.dom.quickPid, this.dom.quickArrival, this.dom.quickBurst, this.dom.quickPriority].forEach(input => {
+      if (input) {
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            this.handleQuickAdd();
+          }
+        });
+      }
     });
   }
 
-  /* ------------------- LocalStorage & State ------------------- */
+  /* ------------------- Initial Launch & State ------------------- */
+  loadState() {
+    // Requirement 1: On website launch, no processes and all values zero
+    this.processes = [];
+    this.selectedAlgorithm = 'FCFS';
+    this.timeQuantum = 2;
+    this.simulationSpeed = 1.0;
+
+    if (this.dom.inputQuantum) this.dom.inputQuantum.value = this.timeQuantum;
+    if (this.dom.selectSpeed) this.dom.selectSpeed.value = String(this.simulationSpeed);
+
+    this.suggestNextQuickPid();
+  }
+
   saveState() {
     try {
       const data = {
@@ -213,33 +263,10 @@ class AppController {
         timeQuantum: this.timeQuantum,
         simulationSpeed: this.simulationSpeed
       };
-      localStorage.setItem('cpu_sim_state', JSON.stringify(data));
+      sessionStorage.setItem('cpu_sim_session', JSON.stringify(data));
     } catch (e) {
-      console.warn('LocalStorage save failed:', e);
+      // Ignore storage errors
     }
-  }
-
-  loadState() {
-    try {
-      const saved = localStorage.getItem('cpu_sim_state');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.processes) && parsed.processes.length > 0) {
-          this.processes = parsed.processes;
-          this.selectedAlgorithm = parsed.selectedAlgorithm || 'FCFS';
-          this.timeQuantum = parsed.timeQuantum || 2;
-          this.simulationSpeed = parsed.simulationSpeed || 1.0;
-          this.dom.inputQuantum.value = this.timeQuantum;
-          this.dom.selectSpeed.value = String(this.simulationSpeed);
-          return;
-        }
-      }
-    } catch (e) {
-      console.warn('LocalStorage load failed:', e);
-    }
-
-    // Default fallback
-    this.processes = JSON.parse(JSON.stringify(PRESETS.standard));
   }
 
   /* ------------------- Algorithm Switching ------------------- */
@@ -249,165 +276,165 @@ class AppController {
       p.classList.toggle('active', p.dataset.algo === algo);
     });
 
-    // Show/hide quantum input
     const isRR = (algo === 'RR');
-    this.dom.quantumContainer.style.display = isRR ? 'flex' : 'none';
+    if (this.dom.quantumContainer) {
+      this.dom.quantumContainer.style.display = isRR ? 'flex' : 'none';
+    }
 
     this.saveState();
-    this.refreshAll();
+    this.recalculateTelemetry();
   }
 
-  /* ------------------- Process Management ------------------- */
-  handleSaveProcess() {
-    const rawPid = this.dom.inputPid.value.trim();
-    const arrival = parseInt(this.dom.inputArrival.value, 10);
-    const burst = parseInt(this.dom.inputBurst.value, 10);
-    const priority = parseInt(this.dom.inputPriority.value, 10);
+  /* ------------------- In-Table Process Management ------------------- */
+  suggestNextQuickPid() {
+    let count = 1;
+    while (this.processes.some(p => p.pid === `P${count}`)) {
+      count++;
+    }
+    if (this.dom.quickPid) this.dom.quickPid.value = `P${count}`;
+    if (this.dom.quickArrival) this.dom.quickArrival.value = '0';
+    if (this.dom.quickBurst) this.dom.quickBurst.value = '4';
+    if (this.dom.quickPriority) this.dom.quickPriority.value = '1';
+  }
 
-    // Validations
+  handleAddNewRow() {
+    let count = 1;
+    while (this.processes.some(p => p.pid === `P${count}`)) {
+      count++;
+    }
+    const newPid = `P${count}`;
+    const defaultArrival = this.processes.length > 0 ? (this.processes[this.processes.length - 1].arrivalTime + 1) : 0;
+
+    this.processes.push({
+      pid: newPid,
+      arrivalTime: defaultArrival,
+      burstTime: 4,
+      priority: 1
+    });
+
+    this.suggestNextQuickPid();
+    this.saveState();
+    this.refreshAll();
+
+    // Focus the burst time of the newly created row
+    setTimeout(() => {
+      const row = this.dom.processTableBody.querySelector(`tr[data-pid="${newPid}"] .proc-bt`);
+      if (row) {
+        row.focus();
+        row.select();
+      }
+    }, 50);
+
+    this.showToast(`Added process row ${newPid}.`, 'success');
+  }
+
+  handleQuickAdd() {
+    const rawPid = (this.dom.quickPid ? this.dom.quickPid.value : '').trim();
+    const arrival = parseInt(this.dom.quickArrival ? this.dom.quickArrival.value : '0', 10);
+    const burst = parseInt(this.dom.quickBurst ? this.dom.quickBurst.value : '4', 10);
+    const priority = parseInt(this.dom.quickPriority ? this.dom.quickPriority.value : '1', 10);
+
     if (!rawPid) {
       this.showToast('Process ID cannot be empty.', 'error');
-      this.dom.inputPid.focus();
+      if (this.dom.quickPid) this.dom.quickPid.focus();
+      return;
+    }
+
+    if (this.processes.some(p => p.pid.toLowerCase() === rawPid.toLowerCase())) {
+      this.showToast(`Process ID "${rawPid}" already exists in table.`, 'error');
+      if (this.dom.quickPid) this.dom.quickPid.focus();
       return;
     }
 
     if (isNaN(arrival) || arrival < 0) {
-      this.showToast('Arrival Time must be a non-negative integer (≥ 0).', 'error');
-      this.dom.inputArrival.focus();
+      this.showToast('Arrival Time (AT) must be ≥ 0.', 'error');
+      if (this.dom.quickArrival) this.dom.quickArrival.focus();
       return;
     }
 
     if (isNaN(burst) || burst <= 0) {
-      this.showToast('Burst Time must be a positive integer (> 0).', 'error');
-      this.dom.inputBurst.focus();
+      this.showToast('Burst Time (BT) must be > 0.', 'error');
+      if (this.dom.quickBurst) this.dom.quickBurst.focus();
       return;
     }
 
     if (isNaN(priority)) {
       this.showToast('Priority must be a valid integer.', 'error');
-      this.dom.inputPriority.focus();
+      if (this.dom.quickPriority) this.dom.quickPriority.focus();
       return;
     }
 
-    if (this.editingPid) {
-      // Check if renamed PID conflicts with existing
-      if (rawPid !== this.editingPid && this.processes.some(p => p.pid === rawPid)) {
-        this.showToast(`Process ID "${rawPid}" already exists.`, 'error');
-        return;
-      }
+    this.processes.push({
+      pid: rawPid,
+      arrivalTime: arrival,
+      burstTime: burst,
+      priority
+    });
 
-      const idx = this.processes.findIndex(p => p.pid === this.editingPid);
-      if (idx !== -1) {
-        this.processes[idx] = { pid: rawPid, arrivalTime: arrival, burstTime: burst, priority };
-        this.showToast(`Updated Process ${rawPid}.`, 'success');
-      }
-      this.editingPid = null;
-      this.dom.btnAddProcess.textContent = 'Add Process';
-    } else {
-      // Adding new process
-      if (this.processes.some(p => p.pid === rawPid)) {
-        this.showToast(`Process ID "${rawPid}" already exists. Use a unique ID.`, 'error');
-        return;
-      }
-
-      this.processes.push({
-        pid: rawPid,
-        arrivalTime: arrival,
-        burstTime: burst,
-        priority
-      });
-      this.showToast(`Added Process ${rawPid}.`, 'success');
-    }
-
-    // Auto-generate next suggested PID
-    this.suggestNextPid();
+    this.suggestNextQuickPid();
     this.saveState();
     this.refreshAll();
-  }
-
-  suggestNextPid() {
-    this.dom.inputArrival.value = '0';
-    this.dom.inputBurst.value = '4';
-    this.dom.inputPriority.value = '1';
-
-    let count = this.processes.length + 1;
-    while (this.processes.some(p => p.pid === `P${count}`)) {
-      count++;
-    }
-    this.dom.inputPid.value = `P${count}`;
-  }
-
-  handleEditProcess(pid) {
-    const proc = this.processes.find(p => p.pid === pid);
-    if (!proc) return;
-
-    this.dom.inputPid.value = proc.pid;
-    this.dom.inputArrival.value = proc.arrivalTime;
-    this.dom.inputBurst.value = proc.burstTime;
-    this.dom.inputPriority.value = proc.priority;
-
-    this.editingPid = pid;
-    this.dom.btnAddProcess.textContent = 'Update Process';
-    this.dom.inputPid.focus();
+    this.showToast(`Added process ${rawPid} to table.`, 'success');
   }
 
   handleDeleteProcess(pid) {
     this.processes = this.processes.filter(p => p.pid !== pid);
-    if (this.editingPid === pid) {
-      this.editingPid = null;
-      this.dom.btnAddProcess.textContent = 'Add Process';
-      this.suggestNextPid();
-    }
-    this.showToast(`Deleted Process ${pid}.`, 'info');
+    this.suggestNextQuickPid();
     this.saveState();
     this.refreshAll();
+    this.showToast(`Removed process ${pid}.`, 'info');
   }
 
   handleClearAll() {
     if (this.processes.length === 0) return;
     this.processes = [];
-    this.editingPid = null;
-    this.dom.btnAddProcess.textContent = 'Add Process';
-    this.suggestNextPid();
-    this.showToast('Cleared all processes.', 'info');
+    this.suggestNextQuickPid();
     this.saveState();
     this.refreshAll();
+    this.showToast('Cleared all processes. System reset to zero.', 'info');
   }
 
   handleLoadPreset() {
     const key = this.dom.presetSelect ? this.dom.presetSelect.value : 'standard';
     const preset = PRESETS[key] || PRESETS.standard;
     this.processes = JSON.parse(JSON.stringify(preset));
-    this.editingPid = null;
-    this.dom.btnAddProcess.textContent = 'Add Process';
-    this.suggestNextPid();
-    this.showToast(`Loaded sample dataset: ${key.toUpperCase()}.`, 'success');
+    this.suggestNextQuickPid();
     this.saveState();
     this.refreshAll();
+    this.showToast(`Loaded question preset: ${key.toUpperCase()}.`, 'success');
   }
 
   /* ------------------- Render & Refresh ------------------- */
   refreshAll() {
     this.renderProcessTable();
-    this.executeSchedule();
-    this.renderSimulationMonitorInitial();
-    this.renderPerformanceSection();
-    this.renderComparisonSection();
-    this.renderAIRecommendation();
+    this.recalculateTelemetry();
   }
 
   renderProcessTable() {
     const tbody = this.dom.processTableBody;
+    if (!tbody) return;
     tbody.innerHTML = '';
 
     if (this.processes.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color: var(--text-dim); padding: 1.5rem;">No processes added. Click "Load Sample Data" or add one below.</td></tr>`;
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="5" class="empty-table-cell">
+            <div class="empty-table-msg">
+              <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>No processes added yet. Click <strong>"+ Add Process Row"</strong> or enter values below to input your question.</span>
+            </div>
+          </td>
+        </tr>
+      `;
       return;
     }
 
     this.processes.forEach(p => {
-      const tr = document.createElement('tr');
       const color = getProcessColor(p.pid);
+      const tr = document.createElement('tr');
+      tr.dataset.pid = p.pid;
 
       tr.innerHTML = `
         <td>
@@ -415,30 +442,63 @@ class AppController {
             ${p.pid}
           </span>
         </td>
-        <td>${p.arrivalTime} ms</td>
-        <td>${p.burstTime} ms</td>
-        <td><span style="font-weight: 600; color: #cbd5e1;">${p.priority}</span></td>
         <td>
-          <div class="action-buttons">
-            <button class="btn-icon edit" title="Edit ${p.pid}" data-pid="${p.pid}">
-              <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-              </svg>
-            </button>
-            <button class="btn-icon delete" title="Delete ${p.pid}" data-pid="${p.pid}">
-              <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-            </button>
-          </div>
+          <input type="number" min="0" class="table-cell-input proc-at" data-pid="${p.pid}" value="${p.arrivalTime}" title="Arrival Time">
+        </td>
+        <td>
+          <input type="number" min="1" class="table-cell-input proc-bt" data-pid="${p.pid}" value="${p.burstTime}" title="Burst Time">
+        </td>
+        <td>
+          <input type="number" class="table-cell-input proc-prio" data-pid="${p.pid}" value="${p.priority}" title="Priority">
+        </td>
+        <td style="text-align: center;">
+          <button class="btn-icon delete" title="Remove ${p.pid}" data-pid="${p.pid}">
+            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
         </td>
       `;
 
-      tr.querySelector('.btn-icon.edit').addEventListener('click', () => this.handleEditProcess(p.pid));
-      tr.querySelector('.btn-icon.delete').addEventListener('click', () => this.handleDeleteProcess(p.pid));
+      // Live In-Cell Input Listeners
+      const atInput = tr.querySelector('.proc-at');
+      const btInput = tr.querySelector('.proc-bt');
+      const prioInput = tr.querySelector('.proc-prio');
+      const delBtn = tr.querySelector('.btn-icon.delete');
+
+      const handleCellChange = () => {
+        const atVal = parseInt(atInput.value, 10);
+        const btVal = parseInt(btInput.value, 10);
+        const prioVal = parseInt(prioInput.value, 10);
+
+        p.arrivalTime = isNaN(atVal) || atVal < 0 ? 0 : atVal;
+        p.burstTime = isNaN(btVal) || btVal <= 0 ? 1 : btVal;
+        p.priority = isNaN(prioVal) ? 1 : prioVal;
+
+        atInput.value = p.arrivalTime;
+        btInput.value = p.burstTime;
+        prioInput.value = p.priority;
+
+        this.saveState();
+        this.recalculateTelemetry();
+      };
+
+      atInput.addEventListener('input', handleCellChange);
+      btInput.addEventListener('input', handleCellChange);
+      prioInput.addEventListener('input', handleCellChange);
+
+      delBtn.addEventListener('click', () => this.handleDeleteProcess(p.pid));
 
       tbody.appendChild(tr);
     });
+  }
+
+  recalculateTelemetry() {
+    this.executeSchedule();
+    this.renderSimulationMonitorInitial();
+    this.renderPerformanceSection();
+    this.renderComparisonSection();
+    this.renderAIRecommendation();
   }
 
   executeSchedule() {
@@ -459,7 +519,7 @@ class AppController {
     this.dom.simClockVal.textContent = '0 ms';
     this.dom.cpuProcName.textContent = 'IDLE';
     this.dom.cpuProcName.className = 'cpu-proc-name idle';
-    this.dom.cpuSubtext.textContent = 'CPU is waiting for simulation start';
+    this.dom.cpuSubtext.textContent = this.processes.length === 0 ? 'No processes in system' : 'CPU is waiting for simulation start';
     this.dom.cpuCoreCard.classList.remove('running');
 
     this.dom.readyQueueChips.innerHTML = '<span class="queue-empty-text">Queue is empty</span>';
@@ -546,8 +606,8 @@ class AppController {
     const tbody = this.dom.metricsTableBody;
     tbody.innerHTML = '';
 
-    if (res.processResults.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-dim); padding: 1.5rem;">No data available.</td></tr>`;
+    if (this.processes.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--text-dim); padding: 1.75rem;">No processes in system. Enter processes in the table above.</td></tr>`;
       return;
     }
 
@@ -590,16 +650,32 @@ class AppController {
       { key: 'RR', label: `Round Robin (Quantum = ${this.timeQuantum})` }
     ];
 
-    // Find best performers
+    if (this.processes.length === 0) {
+      algos.forEach(a => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td style="font-weight: 600; color: #fff;">${a.label}</td>
+          <td>0 ms</td>
+          <td>0 ms</td>
+          <td>0 ms</td>
+          <td>0 ms</td>
+          <td>0%</td>
+        `;
+        tbody.appendChild(tr);
+      });
+      renderComparisonChart(this.dom.comparisonChartCanvas, benchmark);
+      return;
+    }
+
     const minWT = Math.min(...algos.map(a => benchmark[a.key].metrics.avgWaitingTime));
     const minTAT = Math.min(...algos.map(a => benchmark[a.key].metrics.avgTurnaroundTime));
     const minRT = Math.min(...algos.map(a => benchmark[a.key].metrics.avgResponseTime));
 
     algos.forEach(a => {
       const m = benchmark[a.key].metrics;
-      const isBestWT = (m.avgWaitingTime === minWT && this.processes.length > 0);
-      const isBestTAT = (m.avgTurnaroundTime === minTAT && this.processes.length > 0);
-      const isBestRT = (m.avgResponseTime === minRT && this.processes.length > 0);
+      const isBestWT = (m.avgWaitingTime === minWT);
+      const isBestTAT = (m.avgTurnaroundTime === minTAT);
+      const isBestRT = (m.avgResponseTime === minRT);
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
@@ -625,7 +701,6 @@ class AppController {
       tbody.appendChild(tr);
     });
 
-    // Render Chart.js
     renderComparisonChart(this.dom.comparisonChartCanvas, benchmark);
   }
 

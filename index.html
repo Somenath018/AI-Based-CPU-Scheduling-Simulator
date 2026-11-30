@@ -88,7 +88,7 @@
 
         <div class="stat-card rose">
           <span class="stat-label">CPU Utilization</span>
-          <div class="stat-value" id="statCpuUtil">100 <span class="stat-unit">%</span></div>
+          <div class="stat-value" id="statCpuUtil">0 <span class="stat-unit">%</span></div>
           <span class="stat-detail">Active compute ratio vs idle</span>
         </div>
 
@@ -231,83 +231,80 @@
       </div>
     </section>
 
-    <!-- Section B: Process Management -->
+    <!-- Section B: Process Management (Interactive Question Input Table) -->
     <section id="processes" class="card">
       <div class="card-header">
         <div class="card-title-group">
           <div class="card-icon purple">📋</div>
           <div>
-            <h2 class="card-title">Process Management</h2>
-            <p class="card-subtitle">Define arrival times, burst times, and priority weights</p>
+            <h2 class="card-title">Process Input Table</h2>
+            <p class="card-subtitle">Enter your question's processes: Process ID, Arrival Time (AT), Burst Time (BT), and Priority</p>
           </div>
         </div>
 
         <div class="preset-buttons-group">
-          <select id="presetSelect" class="speed-select" style="padding: 0.4rem 0.6rem; font-size: 0.85rem;">
-            <option value="standard">Standard Benchmark (Balanced)</option>
-            <option value="convoy">Convoy Effect Demo (Long P1)</option>
-            <option value="priority">Priority Heavy Workload</option>
-            <option value="timesharing">Time-Sharing Interactive</option>
+          <button id="btnAddRowTop" class="btn btn-primary">
+            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+            </svg>
+            + Add Process Row
+          </button>
+          <select id="presetSelect" class="speed-select" style="padding: 0.45rem 0.65rem; font-size: 0.85rem;">
+            <option value="standard">Preset: Standard (Balanced)</option>
+            <option value="convoy">Preset: Convoy Effect (Long P1)</option>
+            <option value="priority">Preset: Priority Heavy</option>
+            <option value="timesharing">Preset: Round Robin Demo</option>
           </select>
           <button id="btnLoadSample" class="btn btn-secondary">
-            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-            </svg>
             Load Sample Data
           </button>
           <button id="btnClearAll" class="btn btn-danger">
-            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
             Clear All
           </button>
         </div>
       </div>
 
-      <!-- Process Table -->
+      <!-- In-Table Input Format -->
       <div class="table-responsive">
-        <table class="os-table">
+        <table class="os-table input-table">
           <thead>
             <tr>
-              <th>Process ID</th>
-              <th>Arrival Time (AT)</th>
-              <th>Burst Time (BT)</th>
-              <th>Priority (Lower = Higher)</th>
-              <th>Actions</th>
+              <th style="width: 20%;">Process (PID)</th>
+              <th style="width: 22%;">Arrival Time (AT)</th>
+              <th style="width: 22%;">Burst Time (BT)</th>
+              <th style="width: 22%;">Priority <span class="header-hint">(Lower = Higher)</span></th>
+              <th style="width: 14%; text-align: center;">Action</th>
             </tr>
           </thead>
           <tbody id="processTableBody">
-            <!-- Populated dynamically via JS -->
+            <!-- Populated dynamically with direct editable cell inputs via JS -->
           </tbody>
+          <tfoot>
+            <tr class="quick-add-row">
+              <td>
+                <input type="text" id="quickPid" class="table-cell-input" placeholder="e.g. P1" value="P1">
+              </td>
+              <td>
+                <input type="number" id="quickArrival" class="table-cell-input" min="0" placeholder="0" value="0">
+              </td>
+              <td>
+                <input type="number" id="quickBurst" class="table-cell-input" min="1" placeholder="4" value="4">
+              </td>
+              <td>
+                <input type="number" id="quickPriority" class="table-cell-input" min="0" placeholder="1" value="1">
+              </td>
+              <td style="text-align: center;">
+                <button id="btnAddProcess" class="btn btn-success btn-sm" style="width: 100%; white-space: nowrap;">
+                  + Add Row
+                </button>
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
 
-      <!-- Add / Edit Process Form -->
-      <div class="process-input-form">
-        <div class="input-field-group">
-          <label class="input-label" for="inputPid">Process ID</label>
-          <input type="text" id="inputPid" class="os-input" placeholder="e.g. P5" value="P5">
-        </div>
-        <div class="input-field-group">
-          <label class="input-label" for="inputArrival">Arrival Time (ms)</label>
-          <input type="number" id="inputArrival" class="os-input" min="0" placeholder="0" value="0">
-        </div>
-        <div class="input-field-group">
-          <label class="input-label" for="inputBurst">Burst Time (ms)</label>
-          <input type="number" id="inputBurst" class="os-input" min="1" placeholder="4" value="4">
-        </div>
-        <div class="input-field-group">
-          <label class="input-label" for="inputPriority">Priority</label>
-          <input type="number" id="inputPriority" class="os-input" min="0" placeholder="1" value="1">
-        </div>
-        <div>
-          <button id="btnAddProcess" class="btn btn-primary" style="height: 38px; width: 100%;">
-            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-            </svg>
-            Add Process
-          </button>
-        </div>
+      <div class="table-tip-bar">
+        <span>💡 <strong>Quick Question Input:</strong> Edit <strong>Arrival Time (AT)</strong>, <strong>Burst Time (BT)</strong>, or <strong>Priority</strong> directly inside any table cell above, or click <strong>"+ Add Process Row"</strong> to insert a new row.</span>
       </div>
     </section>
 
@@ -412,28 +409,28 @@
         <div class="ai-verdict-box" id="aiVerdictBox">
           <div>
             <span class="verdict-header">Optimal Algorithm</span>
-            <div class="verdict-algo-name" id="aiAlgoName">SJF</div>
+            <div class="verdict-algo-name" id="aiAlgoName">—</div>
             
             <div class="confidence-bar-wrapper">
               <div class="confidence-label">
                 <span>Advisory Confidence</span>
-                <span id="aiConfidenceText" style="font-weight: 700; color: #fff;">92% Confidence</span>
+                <span id="aiConfidenceText" style="font-weight: 700; color: #fff;">0% Confidence</span>
               </div>
               <div class="confidence-track">
-                <div class="confidence-fill" id="aiConfidenceTrack" style="width: 92%;"></div>
+                <div class="confidence-fill" id="aiConfidenceTrack" style="width: 0%;"></div>
               </div>
             </div>
           </div>
 
           <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 1rem;">
-            Based on multi-criteria analysis of burst variability, arrival dispersion, and starvation risk.
+            Awaiting input processes to calculate metrics and algorithm recommendation.
           </div>
         </div>
 
         <!-- Details & Explanations -->
         <div class="ai-details-box">
           <p class="ai-summary-text" id="aiSummaryText">
-            Analyzing workload characteristics...
+            No processes added yet. Enter your question's processes into the table above to receive an intelligent scheduling recommendation and benchmark analysis.
           </p>
 
           <div>

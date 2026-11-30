@@ -118,11 +118,11 @@ export function calculateOptimalQuantum(processes) {
 export function generateRecommendation(processes, userQuantum = 2) {
   if (!processes || processes.length === 0) {
     return {
-      recommendedAlgorithm: 'FCFS',
-      confidence: 50,
+      recommendedAlgorithm: '—',
+      confidence: 0,
       title: 'Awaiting Process Data',
-      summary: 'Add processes to the queue to receive an intelligent scheduling recommendation.',
-      keyFactors: [],
+      summary: 'No processes added yet. Enter your question\'s processes into the table above to receive an intelligent scheduling recommendation and benchmark analysis.',
+      keyFactors: ['No active processes in workload table.'],
       advantages: [],
       limitations: [],
       benchmark: {}
