@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI-Based CPU Scheduling Simulator | Operating System Dashboard</title>
+  
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  
+  <!-- Main Stylesheet -->
+  <link rel="stylesheet" href="css/style.css">
+  
+  <!-- Chart.js for High-Performance Visual Benchmarking -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-container">
+      <div class="brand-wrapper">
+        <div class="brand-logo-icon">
+          <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">CPU Scheduling Simulator</h1>
+        </div>
+        <span class="brand-badge">AI Powered OS Engine</span>
+      </div>
+
+      <nav>
+        <ul class="nav-links">
+          <li><a href="#dashboard" class="nav-link active">Dashboard</a></li>
+          <li><a href="#processes" class="nav-link">Processes</a></li>
+          <li><a href="#simulation" class="nav-link">Simulation</a></li>
+          <li><a href="#comparison" class="nav-link">Comparison</a></li>
+          <li><a href="#ai-recommendation" class="nav-link">AI Advisory</a></li>
+          <li><a href="#about" class="nav-link">Formulas & Info</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Application Wrapper -->
+  <main class="main-wrapper">
+
+    <!-- Section A: Dashboard Overview Stats -->
+    <section id="dashboard" class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-icon blue">⚡</div>
+          <div>
+            <h2 class="card-title">System Execution Overview</h2>
+            <p class="card-subtitle">Real-time scheduling performance and CPU efficiency telemetry</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span class="stat-label">Total Execution Time</span>
+          <div class="stat-value" id="statTotalTime">0 <span class="stat-unit">ms</span></div>
+          <span class="stat-detail">Makespan until last job completes</span>
+        </div>
+
+        <div class="stat-card emerald">
+          <span class="stat-label">Avg Waiting Time</span>
+          <div class="stat-value" id="statAvgWT">0 <span class="stat-unit">ms</span></div>
+          <span class="stat-detail">Mean latency in ready queue</span>
+        </div>
+
+        <div class="stat-card purple">
+          <span class="stat-label">Avg Turnaround Time</span>
+          <div class="stat-value" id="statAvgTAT">0 <span class="stat-unit">ms</span></div>
+          <span class="stat-detail">Total life cycle per process</span>
+        </div>
+
+        <div class="stat-card amber">
+          <span class="stat-label">Avg Response Time</span>
+          <div class="stat-value" id="statAvgRT">0 <span class="stat-unit">ms</span></div>
+          <span class="stat-detail">Time to first CPU allocation</span>
+        </div>
+
+        <div class="stat-card rose">
+          <span class="stat-label">CPU Utilization</span>
+          <div class="stat-value" id="statCpuUtil">100 <span class="stat-unit">%</span></div>
+          <span class="stat-detail">Active compute ratio vs idle</span>
+        </div>
+
+        <div class="stat-card">
+          <span class="stat-label">Throughput</span>
+          <div class="stat-value" id="statThroughput">0.00 <span class="stat-unit">p/ms</span></div>
+          <span class="stat-detail">Completed processes per unit time</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section C: Algorithm Selection & Simulation Controls -->
+    <section class="controls-bar">
+      <!-- Algorithm Switcher -->
+      <div class="algo-pills-group">
+        <button class="algo-pill active" data-algo="FCFS">
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+          </svg>
+          FCFS
+        </button>
+        <button class="algo-pill" data-algo="SJF">
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+          </svg>
+          SJF (Non-Preemptive)
+        </button>
+        <button class="algo-pill" data-algo="PRIORITY">
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+          </svg>
+          Priority (Non-Preemptive)
+        </button>
+        <button class="algo-pill" data-algo="RR">
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Round Robin
+        </button>
+
+        <!-- Round Robin Quantum Setting -->
+        <div id="quantumContainer" class="quantum-control" style="display: none;">
+          <label for="inputQuantum">Time Quantum (q):</label>
+          <input type="number" id="inputQuantum" class="quantum-input" min="1" max="100" value="2">
+        </div>
+      </div>
+
+      <!-- Playback Controls -->
+      <div class="simulation-actions">
+        <button id="btnStartSim" class="btn btn-primary">
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+          </svg>
+          Play
+        </button>
+        <button id="btnPauseSim" class="btn btn-secondary" disabled>
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+          </svg>
+          Pause
+        </button>
+        <button id="btnResumeSim" class="btn btn-success" disabled>
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+          </svg>
+          Resume
+        </button>
+        <button id="btnResetSim" class="btn btn-secondary">
+          <svg width="16" height="16" fill="currentColor" viewBox="0 0 20 20">
+            <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
+          </svg>
+          Reset
+        </button>
+
+        <div class="speed-control">
+          <span>Speed:</span>
+          <select id="selectSpeed" class="speed-select">
+            <option value="0.5">0.5x (Slow)</option>
+            <option value="1.0" selected>1.0x (Normal)</option>
+            <option value="2.0">2.0x (Fast)</option>
+            <option value="4.0">4.0x (Hyper)</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section D: Live Simulation Monitor & Gantt Chart Visualization -->
+    <section id="simulation" class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-icon emerald">📊</div>
+          <div>
+            <h2 class="card-title">Gantt Chart & CPU Core Telemetry</h2>
+            <p class="card-subtitle">Real-time CPU execution blocks, ready queue status, and timeline markers</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Simulation Monitor Cards -->
+      <div class="sim-monitor-grid">
+        <!-- CPU Core Card -->
+        <div class="cpu-core-card" id="cpuCoreCard">
+          <div class="cpu-core-header">
+            <div class="cpu-title">
+              <span class="cpu-pulse-indicator"></span>
+              CPU Core #0
+            </div>
+            <span style="font-size: 0.7rem; color: var(--text-dim); text-transform: uppercase;">Single Core</span>
+          </div>
+          <div class="cpu-active-process">
+            <div class="cpu-proc-name idle" id="cpuProcName">IDLE</div>
+            <div class="cpu-subtext" id="cpuSubtext">CPU waiting for simulation start</div>
+          </div>
+          <div class="cpu-clock-display">
+            <span>Simulation Clock:</span>
+            <span class="clock-val" id="simClockVal">0 ms</span>
+          </div>
+        </div>
+
+        <!-- Ready Queue Card -->
+        <div class="queue-card">
+          <div class="queue-title">Ready Queue (Arrived & Waiting)</div>
+          <div class="queue-chips-container" id="readyQueueChips">
+            <span class="queue-empty-text">Queue is empty</span>
+          </div>
+        </div>
+
+        <!-- Completed Processes Card -->
+        <div class="queue-card">
+          <div class="queue-title">Completed Processes</div>
+          <div class="queue-chips-container" id="completedChips">
+            <span class="queue-empty-text">None completed</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Gantt Chart Visual Container -->
+      <div class="gantt-section">
+        <div id="ganttContainer"></div>
+      </div>
+    </section>
+
+    <!-- Section B: Process Management -->
+    <section id="processes" class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-icon purple">📋</div>
+          <div>
+            <h2 class="card-title">Process Management</h2>
+            <p class="card-subtitle">Define arrival times, burst times, and priority weights</p>
+          </div>
+        </div>
+
+        <div class="preset-buttons-group">
+          <select id="presetSelect" class="speed-select" style="padding: 0.4rem 0.6rem; font-size: 0.85rem;">
+            <option value="standard">Standard Benchmark (Balanced)</option>
+            <option value="convoy">Convoy Effect Demo (Long P1)</option>
+            <option value="priority">Priority Heavy Workload</option>
+            <option value="timesharing">Time-Sharing Interactive</option>
+          </select>
+          <button id="btnLoadSample" class="btn btn-secondary">
+            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            Load Sample Data
+          </button>
+          <button id="btnClearAll" class="btn btn-danger">
+            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            Clear All
+          </button>
+        </div>
+      </div>
+
+      <!-- Process Table -->
+      <div class="table-responsive">
+        <table class="os-table">
+          <thead>
+            <tr>
+              <th>Process ID</th>
+              <th>Arrival Time (AT)</th>
+              <th>Burst Time (BT)</th>
+              <th>Priority (Lower = Higher)</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="processTableBody">
+            <!-- Populated dynamically via JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Add / Edit Process Form -->
+      <div class="process-input-form">
+        <div class="input-field-group">
+          <label class="input-label" for="inputPid">Process ID</label>
+          <input type="text" id="inputPid" class="os-input" placeholder="e.g. P5" value="P5">
+        </div>
+        <div class="input-field-group">
+          <label class="input-label" for="inputArrival">Arrival Time (ms)</label>
+          <input type="number" id="inputArrival" class="os-input" min="0" placeholder="0" value="0">
+        </div>
+        <div class="input-field-group">
+          <label class="input-label" for="inputBurst">Burst Time (ms)</label>
+          <input type="number" id="inputBurst" class="os-input" min="1" placeholder="4" value="4">
+        </div>
+        <div class="input-field-group">
+          <label class="input-label" for="inputPriority">Priority</label>
+          <input type="number" id="inputPriority" class="os-input" min="0" placeholder="1" value="1">
+        </div>
+        <div>
+          <button id="btnAddProcess" class="btn btn-primary" style="height: 38px; width: 100%;">
+            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+            </svg>
+            Add Process
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section E: Performance Analysis -->
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-icon amber">📈</div>
+          <div>
+            <h2 class="card-title">Performance Analysis Table</h2>
+            <p class="card-subtitle">Detailed per-process completion, turnaround, waiting, and response time calculations</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="os-table">
+          <thead>
+            <tr>
+              <th>Process ID</th>
+              <th>Arrival (AT)</th>
+              <th>Burst (BT)</th>
+              <th>Priority</th>
+              <th>Completion (CT)</th>
+              <th>Turnaround (TAT)</th>
+              <th>Waiting (WT)</th>
+              <th>Response (RT)</th>
+            </tr>
+          </thead>
+          <tbody id="metricsTableBody">
+            <!-- Populated dynamically via JS -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section F: Algorithm Comparison -->
+    <section id="comparison" class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-icon blue">⚖️</div>
+          <div>
+            <h2 class="card-title">Multi-Algorithm Comparative Benchmark</h2>
+            <p class="card-subtitle">Head-to-head performance comparison on identical workload datasets</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="comparison-container">
+        <!-- Comparison Table -->
+        <div class="table-responsive">
+          <table class="os-table">
+            <thead>
+              <tr>
+                <th>Algorithm</th>
+                <th>Avg WT</th>
+                <th>Avg TAT</th>
+                <th>Avg RT</th>
+                <th>Total Time</th>
+                <th>CPU Util</th>
+              </tr>
+            </thead>
+            <tbody id="comparisonTableBody">
+              <!-- Populated dynamically via JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Chart.js Benchmark Canvas -->
+        <div class="chart-wrapper-box">
+          <canvas id="comparisonChartCanvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section G: Explainable AI Recommendation Engine -->
+    <section id="ai-recommendation" class="card ai-recommendation-card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <span class="ai-badge">
+            <svg width="13" height="13" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M11 3a1 1 0 10-2 0v1a1 1 0 102 0V3zM15.657 5.757a1 1 0 00-1.414-1.414l-.707.707a1 1 0 001.414 1.414l.707-.707zM18 10a1 1 0 01-1 1h-1a1 1 0 110-2h1a1 1 0 011 1zM5.05 6.464A1 1 0 106.464 5.05l-.707-.707a1 1 0 00-1.414 1.414l.707.707zM5 10a1 1 0 01-1 1H3a1 1 0 110-2h1a1 1 0 011 1zM8 16v-1h4v1a2 2 0 11-4 0zM12 14H8a4 4 0 01-.8-7.92A4.002 4.002 0 0115.8 9.2 4 4 0 0112 14z" />
+            </svg>
+            AI Scheduling Advisory
+          </span>
+          <div>
+            <h2 class="card-title">Intelligent Scheduling Recommendation</h2>
+            <p class="card-subtitle">Explainable heuristics analyzing workload variance, convoy risks, and queue dynamics</p>
+          </div>
+        </div>
+
+        <button id="btnApplyAiRecommendation" class="btn btn-primary">
+          <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+          </svg>
+          Apply Recommended Algorithm
+        </button>
+      </div>
+
+      <div class="ai-content-grid">
+        <!-- Verdict Box -->
+        <div class="ai-verdict-box" id="aiVerdictBox">
+          <div>
+            <span class="verdict-header">Optimal Algorithm</span>
+            <div class="verdict-algo-name" id="aiAlgoName">SJF</div>
+            
+            <div class="confidence-bar-wrapper">
+              <div class="confidence-label">
+                <span>Advisory Confidence</span>
+                <span id="aiConfidenceText" style="font-weight: 700; color: #fff;">92% Confidence</span>
+              </div>
+              <div class="confidence-track">
+                <div class="confidence-fill" id="aiConfidenceTrack" style="width: 92%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 1rem;">
+            Based on multi-criteria analysis of burst variability, arrival dispersion, and starvation risk.
+          </div>
+        </div>
+
+        <!-- Details & Explanations -->
+        <div class="ai-details-box">
+          <p class="ai-summary-text" id="aiSummaryText">
+            Analyzing workload characteristics...
+          </p>
+
+          <div>
+            <span class="input-label" style="display:block; margin-bottom: 0.4rem;">Observed Workload Factors</span>
+            <div class="ai-factors-list" id="aiFactorsList">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <div class="pros-cons-grid">
+            <div class="pros-card">
+              <div class="box-subhead">Key Advantages</div>
+              <ul class="pros-list" id="aiProsList">
+                <!-- Populated by JS -->
+              </ul>
+            </div>
+
+            <div class="cons-card">
+              <div class="box-subhead">System Trade-offs & Limitations</div>
+              <ul class="cons-list" id="aiConsList">
+                <!-- Populated by JS -->
+              </ul>
+            </div>
+          </div>
+
+          <div class="ai-disclaimer">
+            <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Explainable rule-based heuristics engine. Decoupled architecture designed for plug-and-play integration with trained Machine Learning models.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section H: About Project & Formulas -->
+    <section id="about" class="card">
+      <div class="card-header">
+        <div class="card-title-group">
+          <div class="card-icon rose">📚</div>
+          <div>
+            <h2 class="card-title">Operating System Concepts & Metric Formulas</h2>
+            <p class="card-subtitle">Mathematical foundations and scheduling criteria reference guide</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="about-grid">
+        <div class="about-card">
+          <h4>Turnaround Time (TAT)</h4>
+          <p style="font-size: 0.85rem; color: var(--text-muted);">
+            The interval from the time of submission of a process to the time of completion.
+          </p>
+          <div class="formula-box">Turnaround Time = Completion Time - Arrival Time</div>
+          <p style="font-size: 0.78rem; color: var(--text-dim);">TAT = CT - AT</p>
+        </div>
+
+        <div class="about-card">
+          <h4>Waiting Time (WT)</h4>
+          <p style="font-size: 0.85rem; color: var(--text-muted);">
+            The total amount of time a process has been waiting in the ready queue.
+          </p>
+          <div class="formula-box">Waiting Time = Turnaround Time - Burst Time</div>
+          <p style="font-size: 0.78rem; color: var(--text-dim);">WT = TAT - BT</p>
+        </div>
+
+        <div class="about-card">
+          <h4>Response Time (RT)</h4>
+          <p style="font-size: 0.85rem; color: var(--text-muted);">
+            The amount of time from submission until the first CPU response is produced.
+          </p>
+          <div class="formula-box">Response Time = First CPU Start Time - Arrival Time</div>
+          <p style="font-size: 0.78rem; color: var(--text-dim);">RT = First Start - AT</p>
+        </div>
+
+        <div class="about-card">
+          <h4>CPU Utilization & Throughput</h4>
+          <p style="font-size: 0.85rem; color: var(--text-muted);">
+            Measures of overall processor productivity and job dispatch efficiency.
+          </p>
+          <div class="formula-box">Utilization = (Busy Time / Total Time) × 100%</div>
+          <p style="font-size: 0.78rem; color: var(--text-dim);">Throughput = Total Completed / Total Time</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <p>AI-Based CPU Scheduling Simulator &bull; Developed with HTML5, CSS3 & Vanilla JavaScript &bull; Open Source Educational Platform</p>
+  </footer>
+
+  <!-- Application Entry Point -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
