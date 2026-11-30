@@ -201,6 +201,13 @@ class AppController {
           this.showToast('Please add processes to the table before running the simulation.', 'error');
           return;
         }
+
+        // Automatic smooth scroll to the simulation section (no manual scrolling needed)
+        const simSection = document.getElementById('simulation');
+        if (simSection) {
+          simSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
         this.simulationEngine.start();
       });
     }
@@ -209,7 +216,13 @@ class AppController {
       this.dom.btnPauseSim.addEventListener('click', () => this.simulationEngine.pause());
     }
     if (this.dom.btnResumeSim) {
-      this.dom.btnResumeSim.addEventListener('click', () => this.simulationEngine.resume());
+      this.dom.btnResumeSim.addEventListener('click', () => {
+        const simSection = document.getElementById('simulation');
+        if (simSection) {
+          simSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        this.simulationEngine.resume();
+      });
     }
     if (this.dom.btnResetSim) {
       this.dom.btnResetSim.addEventListener('click', () => this.simulationEngine.reset());

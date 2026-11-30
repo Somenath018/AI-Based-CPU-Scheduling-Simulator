@@ -44,6 +44,14 @@
   --transition-normal: 0.25s ease;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+section[id] {
+  scroll-margin-top: 85px;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
