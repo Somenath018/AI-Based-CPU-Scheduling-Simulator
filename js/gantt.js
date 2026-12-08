@@ -2,18 +2,17 @@
  * CPU Scheduling Simulator - Dynamic Gantt Chart Renderer
  */
 
-// Distinct high-contrast modern palette for process visualization
 const PROCESS_COLORS = [
-  { bg: 'rgba(59, 130, 246, 0.85)', border: '#3b82f6', text: '#ffffff' }, // Blue
-  { bg: 'rgba(16, 185, 129, 0.85)', border: '#10b981', text: '#ffffff' }, // Emerald
-  { bg: 'rgba(245, 158, 11, 0.85)', border: '#f59e0b', text: '#000000' }, // Amber
-  { bg: 'rgba(168, 85, 247, 0.85)', border: '#a855f7', text: '#ffffff' }, // Purple
-  { bg: 'rgba(236, 72, 153, 0.85)', border: '#ec4899', text: '#ffffff' }, // Pink
-  { bg: 'rgba(6, 182, 212, 0.85)', border: '#06b6d4', text: '#000000' }, // Cyan
-  { bg: 'rgba(239, 68, 68, 0.85)', border: '#ef4444', text: '#ffffff' }, // Red
-  { bg: 'rgba(132, 204, 22, 0.85)', border: '#84cc16', text: '#000000' }, // Lime
-  { bg: 'rgba(249, 115, 22, 0.85)', border: '#f97316', text: '#ffffff' }, // Orange
-  { bg: 'rgba(99, 102, 241, 0.85)', border: '#6366f1', text: '#ffffff' }  // Indigo
+  { bg: 'rgba(59, 130, 246, 0.85)', border: '#3b82f6', text: '#ffffff' },
+  { bg: 'rgba(16, 185, 129, 0.85)', border: '#10b981', text: '#ffffff' },
+  { bg: 'rgba(245, 158, 11, 0.85)', border: '#f59e0b', text: '#000000' },
+  { bg: 'rgba(168, 85, 247, 0.85)', border: '#a855f7', text: '#ffffff' },
+  { bg: 'rgba(236, 72, 153, 0.85)', border: '#ec4899', text: '#ffffff' },
+  { bg: 'rgba(6, 182, 212, 0.85)', border: '#06b6d4', text: '#000000' },
+  { bg: 'rgba(239, 68, 68, 0.85)', border: '#ef4444', text: '#ffffff' },
+  { bg: 'rgba(132, 204, 22, 0.85)', border: '#84cc16', text: '#000000' },
+  { bg: 'rgba(249, 115, 22, 0.85)', border: '#f97316', text: '#ffffff' },
+  { bg: 'rgba(99, 102, 241, 0.85)', border: '#6366f1', text: '#ffffff' }
 ];
 
 const IDLE_STYLE = {
@@ -22,17 +21,17 @@ const IDLE_STYLE = {
   text: '#9ca3af'
 };
 
+const CS_STYLE = {
+  bg: 'repeating-linear-gradient(-45deg, rgba(244, 63, 94, 0.3), rgba(244, 63, 94, 0.3) 6px, rgba(15, 23, 42, 0.5) 6px, rgba(15, 23, 42, 0.5) 12px)',
+  border: '#f43f5e',
+  text: '#fda4af'
+};
+
 const pidColorMap = new Map();
 
-/**
- * Gets or assigns a persistent distinct color for a Process ID.
- * @param {string} pid 
- * @returns {Object}
- */
 export function getProcessColor(pid) {
-  if (pid === 'IDLE') {
-    return IDLE_STYLE;
-  }
+  if (pid === 'IDLE') return IDLE_STYLE;
+  if (pid === 'CS') return CS_STYLE;
   if (!pidColorMap.has(pid)) {
     const colorIndex = pidColorMap.size % PROCESS_COLORS.length;
     pidColorMap.set(pid, PROCESS_COLORS[colorIndex]);
@@ -40,11 +39,6 @@ export function getProcessColor(pid) {
   return pidColorMap.get(pid);
 }
 
-/**
- * Renders the full Gantt chart into the specified container element.
- * @param {HTMLElement} container 
- * @param {Array} timeline 
- */
 export function renderGanttChart(container, timeline) {
   if (!container) return;
 
@@ -65,30 +59,32 @@ export function renderGanttChart(container, timeline) {
   const totalTime = timeline[timeline.length - 1].end;
   if (totalTime <= 0) return;
 
-  // Chart Wrapper
   const chartWrapper = document.createElement('div');
   chartWrapper.className = 'gantt-chart-wrapper';
 
-  // Blocks Row
   const blocksContainer = document.createElement('div');
   blocksContainer.className = 'gantt-blocks-container';
 
-  // Timeline Scale Row
   const timelineScale = document.createElement('div');
   timelineScale.className = 'gantt-timeline-scale';
 
-  // Generate blocks
-  timeline.forEach((slice, index) => {
+  timeline.forEach((slice) => {
     const duration = slice.end - slice.start;
     const widthPercentage = (duration / totalTime) * 100;
     const color = getProcessColor(slice.pid);
 
     const block = document.createElement('div');
-    block.className = `gantt-block ${slice.isIdle ? 'idle-block' : 'process-block'}`;
-    block.style.width = `${Math.max(widthPercentage, 3.5)}%`; // Ensure min width for readability
+    block.className = `gantt-block ${slice.isContextSwitch ? 'cs-block' : (slice.isIdle ? 'idle-block' : 'process-block')}`;
+    block.dataset.start = String(slice.start);
+    block.dataset.end = String(slice.end);
+    block.style.width = `${Math.max(widthPercentage, 3.5)}%`;
     block.style.flexGrow = duration;
 
-    if (slice.isIdle) {
+    if (slice.isContextSwitch) {
+      block.style.background = CS_STYLE.bg;
+      block.style.borderColor = CS_STYLE.border;
+      block.style.color = CS_STYLE.text;
+    } else if (slice.isIdle) {
       block.style.background = IDLE_STYLE.bg;
       block.style.borderColor = IDLE_STYLE.border;
       block.style.color = IDLE_STYLE.text;
@@ -105,14 +101,13 @@ export function renderGanttChart(container, timeline) {
       </div>
     `;
 
-    // Tooltip
-    block.title = `${slice.pid} [Time: ${slice.start} → ${slice.end} (Duration: ${duration}ms)]`;
+    const label = slice.isContextSwitch ? 'Context Switch Overhead' : slice.pid;
+    block.title = `${label} [Time: ${slice.start} → ${slice.end} (Duration: ${duration}ms)]`;
 
     blocksContainer.appendChild(block);
   });
 
-  // Generate timeline markers (Start timestamps + Final end timestamp)
-  timeline.forEach((slice, index) => {
+  timeline.forEach((slice) => {
     const duration = slice.end - slice.start;
     const marker = document.createElement('div');
     marker.className = 'gantt-scale-marker';
@@ -121,7 +116,6 @@ export function renderGanttChart(container, timeline) {
     timelineScale.appendChild(marker);
   });
 
-  // Final end marker indicator
   const endIndicator = document.createElement('div');
   endIndicator.className = 'gantt-scale-end-marker';
   endIndicator.innerHTML = `<span class="marker-time marker-end">${totalTime}</span>`;
@@ -130,4 +124,23 @@ export function renderGanttChart(container, timeline) {
   chartWrapper.appendChild(blocksContainer);
   chartWrapper.appendChild(timelineScale);
   container.appendChild(chartWrapper);
+}
+
+/**
+ * Highlights the active Gantt slice at `currentTime` during live simulation.
+ */
+export function updateGanttPlayhead(container, currentTime, isRunningOrPaused = true) {
+  if (!container) return;
+  const blocks = container.querySelectorAll('.gantt-block');
+  blocks.forEach((block) => {
+    const start = Number(block.dataset.start);
+    const end = Number(block.dataset.end);
+    block.classList.remove('active-slice', 'completed-slice');
+    if (!isRunningOrPaused) return;
+    if (currentTime >= start && currentTime < end) {
+      block.classList.add('active-slice');
+    } else if (currentTime >= end) {
+      block.classList.add('completed-slice');
+    }
+  });
 }

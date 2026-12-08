@@ -3,10 +3,11 @@
  */
 
 import { runAlgorithm } from './algorithms.js';
-import { renderGanttChart, getProcessColor } from './gantt.js';
+import { renderGanttChart, getProcessColor, updateGanttPlayhead } from './gantt.js';
 import { SimulationEngine } from './simulation.js';
 import { renderComparisonChart } from './charts.js';
 import { generateRecommendation } from './aiRecommender.js';
+import { SimulatorChatbot } from './chatbot.js';
 
 // Benchmark Presets for Questions
 const PRESETS = {
@@ -42,11 +43,15 @@ class AppController {
     this.processes = []; // Always 0 processes initially on launch
     this.selectedAlgorithm = 'FCFS';
     this.timeQuantum = 2;
+    this.contextSwitchOverhead = 0;
+    this.enableAging = false;
     this.simulationSpeed = 1.0;
     this.isCtGiven = false; // When true, user can directly input Completion Time
 
     this.currentScheduleResult = null;
+    this.currentRecommendation = null;
     this.simulationEngine = null;
+    this.chatbot = null;
 
     this.dom = {};
   }
@@ -58,6 +63,8 @@ class AppController {
     this.loadState();
     this.updateAlgorithmColumnVisibility();
     this.refreshAll();
+    this.initChatbot();
+    this.initNavScrollSpy();
   }
 
   cacheDom() {
@@ -98,6 +105,11 @@ class AppController {
       algoPills: document.querySelectorAll('.algo-pill'),
       quantumContainer: document.getElementById('quantumContainer'),
       inputQuantum: document.getElementById('inputQuantum'),
+      inputCsOverhead: document.getElementById('inputCsOverhead'),
+      agingContainer: document.getElementById('agingContainer'),
+      toggleAging: document.getElementById('toggleAging'),
+      btnExportCsv: document.getElementById('btnExportCsv'),
+      btnPrintReport: document.getElementById('btnPrintReport'),
 
       // Simulation controls
       btnStartSim: document.getElementById('btnStartSim'),
@@ -138,6 +150,7 @@ class AppController {
       aiConfidenceTrack: document.getElementById('aiConfidenceTrack'),
       aiConfidenceText: document.getElementById('aiConfidenceText'),
       aiSummaryText: document.getElementById('aiSummaryText'),
+      mlProbGrid: document.getElementById('mlProbGrid'),
       aiFactorsList: document.getElementById('aiFactorsList'),
       aiProsList: document.getElementById('aiProsList'),
       aiConsList: document.getElementById('aiConsList'),
@@ -226,6 +239,41 @@ class AppController {
       });
     }
 
+    // Context Switch Overhead input
+    if (this.dom.inputCsOverhead) {
+      this.dom.inputCsOverhead.addEventListener('change', (e) => {
+        const val = parseInt(e.target.value, 10);
+        if (isNaN(val) || val < 0) {
+          this.showToast('Context Switch Overhead must be >= 0 ms.', 'error');
+          this.dom.inputCsOverhead.value = this.contextSwitchOverhead;
+          return;
+        }
+        this.contextSwitchOverhead = val;
+        this.saveState();
+        this.recalculateTelemetry();
+      });
+    }
+
+    // Aging toggle
+    if (this.dom.toggleAging) {
+      this.dom.toggleAging.addEventListener('change', (e) => {
+        this.enableAging = e.target.checked;
+        if (this.dom.agingContainer) {
+          this.dom.agingContainer.classList.toggle('active', this.enableAging);
+        }
+        this.saveState();
+        this.recalculateTelemetry();
+      });
+    }
+
+    // Export CSV & Print Report
+    if (this.dom.btnExportCsv) {
+      this.dom.btnExportCsv.addEventListener('click', () => this.exportCsv());
+    }
+    if (this.dom.btnPrintReport) {
+      this.dom.btnPrintReport.addEventListener('click', () => window.print());
+    }
+
     // Simulation playback controls with automatic smooth scroll
     if (this.dom.btnStartSim) {
       this.dom.btnStartSim.addEventListener('click', () => {
@@ -275,7 +323,7 @@ class AppController {
           this.showToast('Please add processes first.', 'info');
           return;
         }
-        const rec = generateRecommendation(this.processes, this.timeQuantum);
+        const rec = generateRecommendation(this.processes, this.timeQuantum, this.getAlgorithmOptions());
         if (rec && rec.recommendedAlgorithm && rec.recommendedAlgorithm !== '—') {
           this.setAlgorithm(rec.recommendedAlgorithm);
           if (rec.recommendedAlgorithm === 'RR' && rec.suggestedQuantum) {
@@ -304,11 +352,48 @@ class AppController {
     this.processes = [];
     this.selectedAlgorithm = 'FCFS';
     this.timeQuantum = 2;
+    this.contextSwitchOverhead = 0;
+    this.enableAging = false;
     this.simulationSpeed = 1.0;
     this.isCtGiven = false;
 
+    try {
+      const saved = localStorage.getItem('cpu_sim_state_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.processes)) this.processes = parsed.processes;
+        if (parsed.selectedAlgorithm) this.selectedAlgorithm = parsed.selectedAlgorithm;
+        if (parsed.timeQuantum) this.timeQuantum = Math.max(1, Number(parsed.timeQuantum) || 2);
+        if (parsed.contextSwitchOverhead !== undefined) this.contextSwitchOverhead = Math.max(0, Number(parsed.contextSwitchOverhead) || 0);
+        if (parsed.enableAging !== undefined) this.enableAging = Boolean(parsed.enableAging);
+        if (parsed.simulationSpeed) this.simulationSpeed = Number(parsed.simulationSpeed) || 1.0;
+        if (parsed.isCtGiven !== undefined) this.isCtGiven = Boolean(parsed.isCtGiven);
+      }
+    } catch (e) {
+      // Ignore storage errors
+    }
+
+    this.dom.algoPills.forEach(p => {
+      p.classList.toggle('active', p.dataset.algo === this.selectedAlgorithm);
+    });
+    if (this.dom.quantumContainer) {
+      this.dom.quantumContainer.style.display = this.selectedAlgorithm === 'RR' ? 'flex' : 'none';
+    }
+    if (this.dom.agingContainer) {
+      this.dom.agingContainer.style.display = this.selectedAlgorithm === 'PRIORITY_PREEMPTIVE' ? 'inline-flex' : 'none';
+      this.dom.agingContainer.classList.toggle('active', this.enableAging);
+    }
+    if (this.dom.toggleAging) this.dom.toggleAging.checked = this.enableAging;
     if (this.dom.inputQuantum) this.dom.inputQuantum.value = this.timeQuantum;
-    if (this.dom.selectSpeed) this.dom.selectSpeed.value = String(this.simulationSpeed);
+    if (this.dom.inputCsOverhead) this.dom.inputCsOverhead.value = this.contextSwitchOverhead;
+    if (this.dom.selectSpeed) this.dom.selectSpeed.value = Number(this.simulationSpeed).toFixed(1);
+    if (this.dom.toggleCtGiven) this.dom.toggleCtGiven.checked = this.isCtGiven;
+    if (this.dom.lblToggleCtGiven) this.dom.lblToggleCtGiven.classList.toggle('active', this.isCtGiven);
+    if (this.dom.quickCt) {
+      this.dom.quickCt.disabled = !this.isCtGiven;
+      this.dom.quickCt.placeholder = this.isCtGiven ? 'CT' : 'Auto';
+      this.dom.quickCt.style.opacity = this.isCtGiven ? '1' : '0.65';
+    }
 
     this.suggestNextQuickPid();
   }
@@ -319,10 +404,12 @@ class AppController {
         processes: this.processes,
         selectedAlgorithm: this.selectedAlgorithm,
         timeQuantum: this.timeQuantum,
+        contextSwitchOverhead: this.contextSwitchOverhead,
+        enableAging: this.enableAging,
         simulationSpeed: this.simulationSpeed,
         isCtGiven: this.isCtGiven
       };
-      sessionStorage.setItem('cpu_sim_session', JSON.stringify(data));
+      localStorage.setItem('cpu_sim_state_v2', JSON.stringify(data));
     } catch (e) {
       // Ignore storage errors
     }
@@ -335,9 +422,11 @@ class AppController {
       p.classList.toggle('active', p.dataset.algo === algo);
     });
 
-    const isRR = (algo === 'RR');
     if (this.dom.quantumContainer) {
-      this.dom.quantumContainer.style.display = isRR ? 'flex' : 'none';
+      this.dom.quantumContainer.style.display = (algo === 'RR') ? 'flex' : 'none';
+    }
+    if (this.dom.agingContainer) {
+      this.dom.agingContainer.style.display = (algo === 'PRIORITY_PREEMPTIVE') ? 'inline-flex' : 'none';
     }
 
     this.updateAlgorithmColumnVisibility();
@@ -346,7 +435,7 @@ class AppController {
   }
 
   updateAlgorithmColumnVisibility() {
-    const isPriority = (this.selectedAlgorithm === 'PRIORITY');
+    const isPriority = (this.selectedAlgorithm === 'PRIORITY' || this.selectedAlgorithm === 'PRIORITY_PREEMPTIVE' || this.selectedAlgorithm === 'AI_ADAPTIVE');
 
     // Process Table Header Visibility
     if (this.dom.thPriority) {
@@ -374,13 +463,25 @@ class AppController {
             this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT)';
             this.dom.tableTipText.innerHTML = '💡 <strong>SJF Mode:</strong> Arrived process with smallest Burst Time (BT) executes next. Completion Time (CT) is computed automatically.';
             break;
+          case 'SRTF':
+            this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT)';
+            this.dom.tableTipText.innerHTML = '💡 <strong>SRTF Mode (Preemptive SJF):</strong> Preempts the running process whenever a newly arrived process has a smaller remaining burst time.';
+            break;
           case 'RR':
             this.dom.tableSubtitle.textContent = `Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT) [Time Quantum: ${this.timeQuantum} ms]`;
             this.dom.tableTipText.innerHTML = `💡 <strong>Round Robin Mode:</strong> Each process runs up to <strong>${this.timeQuantum} ms</strong> time quantum. Completion Time (CT) is derived from round-robin scheduling.`;
             break;
           case 'PRIORITY':
             this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT), Priority (Lower number = Higher Priority)';
-            this.dom.tableTipText.innerHTML = '💡 <strong>Priority Mode:</strong> Enter Process Priority in the column (e.g. 1 is highest priority). Completion Time (CT) is calculated based on priority.';
+            this.dom.tableTipText.innerHTML = '💡 <strong>Priority Mode (Non-Preemptive):</strong> Enter Process Priority in the column (1 is highest priority). Completion Time (CT) is calculated based on priority.';
+            break;
+          case 'PRIORITY_PREEMPTIVE':
+            this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT), Priority (Lower number = Higher Priority)';
+            this.dom.tableTipText.innerHTML = '💡 <strong>Priority Mode (Preemptive):</strong> Higher-priority arrivals preempt the CPU immediately. Toggle <strong>Enable Aging</strong> to prevent starvation.';
+            break;
+          case 'AI_ADAPTIVE':
+            this.dom.tableSubtitle.textContent = 'Enter question processes: Process (PID), Arrival Time (AT), Burst Time (BT), Priority';
+            this.dom.tableTipText.innerHTML = '💡 <strong>AI Adaptive Mode:</strong> Dynamically balances remaining burst, priority, waiting-time aging, and an adaptive time quantum.';
             break;
         }
       }
@@ -441,7 +542,8 @@ class AppController {
     const rawPid = (this.dom.quickPid ? this.dom.quickPid.value : '').trim();
     const arrival = parseInt(this.dom.quickArrival ? this.dom.quickArrival.value : '0', 10);
     const burst = parseInt(this.dom.quickBurst ? this.dom.quickBurst.value : '4', 10);
-    const priority = this.selectedAlgorithm === 'PRIORITY'
+    const isPriority = (this.selectedAlgorithm === 'PRIORITY' || this.selectedAlgorithm === 'PRIORITY_PREEMPTIVE' || this.selectedAlgorithm === 'AI_ADAPTIVE');
+    const priority = isPriority
       ? parseInt(this.dom.quickPriority ? this.dom.quickPriority.value : '1', 10)
       : 1;
 
@@ -479,7 +581,7 @@ class AppController {
       return;
     }
 
-    if (this.selectedAlgorithm === 'PRIORITY' && isNaN(priority)) {
+    if (isPriority && isNaN(priority)) {
       this.showToast('Priority must be a valid integer.', 'error');
       if (this.dom.quickPriority) this.dom.quickPriority.focus();
       return;
@@ -546,7 +648,7 @@ class AppController {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    const isPriority = (this.selectedAlgorithm === 'PRIORITY');
+    const isPriority = (this.selectedAlgorithm === 'PRIORITY' || this.selectedAlgorithm === 'PRIORITY_PREEMPTIVE' || this.selectedAlgorithm === 'AI_ADAPTIVE');
     const colSpan = isPriority ? 8 : 7;
 
     if (this.processes.length === 0) {
@@ -624,7 +726,7 @@ class AppController {
       const ctInput = tr.querySelector('.proc-ct');
       const delBtn = tr.querySelector('.btn-icon.delete');
 
-      const handleCellChange = () => {
+      const handleCellChange = (clampInputs = false) => {
         const atVal = parseInt(atInput.value, 10);
         const btVal = parseInt(btInput.value, 10);
         const prioVal = parseInt(prioInput.value, 10);
@@ -636,21 +738,28 @@ class AppController {
         if (this.isCtGiven && ctInput) {
           const rawCt = parseInt(ctInput.value, 10);
           p.givenCt = isNaN(rawCt) ? (p.arrivalTime + p.burstTime) : rawCt;
-          ctInput.value = p.givenCt;
+          if (clampInputs) ctInput.value = p.givenCt;
         }
 
-        atInput.value = p.arrivalTime;
-        btInput.value = p.burstTime;
-        prioInput.value = p.priority;
+        if (clampInputs) {
+          atInput.value = p.arrivalTime;
+          btInput.value = p.burstTime;
+          prioInput.value = p.priority;
+        }
 
         this.saveState();
-        this.recalculateTelemetry(true); // Update other values without destroying input table DOM
+        this.recalculateTelemetry(true);
       };
 
-      atInput.addEventListener('input', handleCellChange);
-      btInput.addEventListener('input', handleCellChange);
-      if (prioInput) prioInput.addEventListener('input', handleCellChange);
-      if (ctInput) ctInput.addEventListener('input', handleCellChange);
+      atInput.addEventListener('input', () => handleCellChange(false));
+      btInput.addEventListener('input', () => handleCellChange(false));
+      if (prioInput) prioInput.addEventListener('input', () => handleCellChange(false));
+      if (ctInput) ctInput.addEventListener('input', () => handleCellChange(false));
+
+      atInput.addEventListener('change', () => handleCellChange(true));
+      btInput.addEventListener('change', () => handleCellChange(true));
+      if (prioInput) prioInput.addEventListener('change', () => handleCellChange(true));
+      if (ctInput) ctInput.addEventListener('change', () => handleCellChange(true));
 
       delBtn.addEventListener('click', () => this.handleDeleteProcess(p.pid));
 
@@ -683,6 +792,13 @@ class AppController {
     this.renderAIRecommendation();
   }
 
+  getAlgorithmOptions() {
+    return {
+      contextSwitchOverhead: this.contextSwitchOverhead,
+      enableAging: this.enableAging
+    };
+  }
+
   executeSchedule() {
     if (this.isCtGiven && this.processes.length > 0) {
       this.currentScheduleResult = this.computeScheduleFromGivenCt();
@@ -690,7 +806,8 @@ class AppController {
       this.currentScheduleResult = runAlgorithm(
         this.selectedAlgorithm,
         this.processes,
-        this.timeQuantum
+        this.timeQuantum,
+        this.getAlgorithmOptions()
       );
     }
 
@@ -804,8 +921,17 @@ class AppController {
   handleSimulationTick(state) {
     this.dom.simClockVal.textContent = `${state.currentTime} ms`;
 
+    // Sync Gantt Playhead
+    const isPlayingOrPaused = this.simulationEngine && (this.simulationEngine.state === 'RUNNING' || this.simulationEngine.state === 'PAUSED' || this.simulationEngine.state === 'FINISHED');
+    updateGanttPlayhead(this.dom.ganttContainer, state.currentTime, isPlayingOrPaused);
+
     // CPU Active Card
-    if (state.isIdle || !state.activePid) {
+    if (state.isContextSwitch) {
+      this.dom.cpuProcName.textContent = 'CS';
+      this.dom.cpuProcName.className = 'cpu-proc-name idle';
+      this.dom.cpuSubtext.textContent = `Context Switch Overhead (${state.runningSlice?.start}ms → ${state.runningSlice?.end}ms)`;
+      this.dom.cpuCoreCard.classList.remove('running');
+    } else if (state.isIdle || !state.activePid) {
       this.dom.cpuProcName.textContent = 'IDLE';
       this.dom.cpuProcName.className = 'cpu-proc-name idle';
       this.dom.cpuSubtext.textContent = 'CPU Idle (No process arrived / ready)';
@@ -832,7 +958,7 @@ class AppController {
         chip.innerHTML = `
           <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${color.border};"></span>
           <span>${p.pid}</span>
-          <span style="font-size:0.7rem; color:var(--text-dim);">(BT:${p.burstTime})</span>
+          <span style="font-size:0.7rem; color:var(--text-dim);">(Rem:${p.remainingBurst}/${p.burstTime})</span>
         `;
         rqContainer.appendChild(chip);
       });
@@ -868,7 +994,7 @@ class AppController {
   renderPerformanceSection() {
     const res = this.currentScheduleResult;
     const metrics = res.metrics;
-    const isPriority = (this.selectedAlgorithm === 'PRIORITY');
+    const isPriority = (this.selectedAlgorithm === 'PRIORITY' || this.selectedAlgorithm === 'PRIORITY_PREEMPTIVE' || this.selectedAlgorithm === 'AI_ADAPTIVE');
     const totalCols = isPriority ? 8 : 7;
 
     // Stat Cards
@@ -910,11 +1036,15 @@ class AppController {
   }
 
   renderComparisonSection() {
+    const opts = this.getAlgorithmOptions();
     const benchmark = {
-      FCFS: runAlgorithm('FCFS', this.processes, this.timeQuantum),
-      SJF: runAlgorithm('SJF', this.processes, this.timeQuantum),
-      PRIORITY: runAlgorithm('PRIORITY', this.processes, this.timeQuantum),
-      RR: runAlgorithm('RR', this.processes, this.timeQuantum)
+      FCFS: runAlgorithm('FCFS', this.processes, this.timeQuantum, opts),
+      SJF: runAlgorithm('SJF', this.processes, this.timeQuantum, opts),
+      SRTF: runAlgorithm('SRTF', this.processes, this.timeQuantum, opts),
+      PRIORITY: runAlgorithm('PRIORITY', this.processes, this.timeQuantum, opts),
+      PRIORITY_PREEMPTIVE: runAlgorithm('PRIORITY_PREEMPTIVE', this.processes, this.timeQuantum, opts),
+      RR: runAlgorithm('RR', this.processes, this.timeQuantum, opts),
+      AI_ADAPTIVE: runAlgorithm('AI_ADAPTIVE', this.processes, this.timeQuantum, opts)
     };
 
     const tbody = this.dom.comparisonTableBody;
@@ -923,8 +1053,11 @@ class AppController {
     const algos = [
       { key: 'FCFS', label: 'First-Come First-Served' },
       { key: 'SJF', label: 'Shortest Job First (Non-Preemptive)' },
+      { key: 'SRTF', label: 'Shortest Remaining Time First (SRTF)' },
       { key: 'PRIORITY', label: 'Priority Scheduling (Non-Preemptive)' },
-      { key: 'RR', label: `Round Robin (Quantum = ${this.timeQuantum})` }
+      { key: 'PRIORITY_PREEMPTIVE', label: `Priority Scheduling (Preemptive${this.enableAging ? ' + Aging' : ''})` },
+      { key: 'RR', label: `Round Robin (Quantum = ${this.timeQuantum})` },
+      { key: 'AI_ADAPTIVE', label: 'AI Adaptive Scheduler' }
     ];
 
     if (this.processes.length === 0) {
@@ -982,12 +1115,34 @@ class AppController {
   }
 
   renderAIRecommendation() {
-    const rec = generateRecommendation(this.processes, this.timeQuantum);
+    const rec = generateRecommendation(this.processes, this.timeQuantum, this.getAlgorithmOptions());
+    this.currentRecommendation = rec;
 
     this.dom.aiAlgoName.textContent = rec.recommendedAlgorithm;
     this.dom.aiConfidenceText.textContent = `${rec.confidence}% Confidence`;
     this.dom.aiConfidenceTrack.style.width = `${rec.confidence}%`;
     this.dom.aiSummaryText.textContent = rec.summary;
+    const verdictSubtext = document.getElementById('aiVerdictSubtext');
+    if (verdictSubtext) {
+      verdictSubtext.textContent = this.processes.length === 0
+        ? 'Awaiting input processes to calculate metrics and algorithm recommendation.'
+        : rec.title;
+    }
+
+    // ML Softmax Probabilities
+    if (this.dom.mlProbGrid) {
+      this.dom.mlProbGrid.innerHTML = '';
+      if (rec.mlPrediction && rec.mlPrediction.ranked) {
+        rec.mlPrediction.ranked.forEach((item, idx) => {
+          const chip = document.createElement('div');
+          chip.className = `ml-prob-chip ${idx === 0 ? 'top' : ''}`;
+          chip.textContent = `${item.algorithm}: ${item.probability}%`;
+          this.dom.mlProbGrid.appendChild(chip);
+        });
+      } else {
+        this.dom.mlProbGrid.innerHTML = '<span style="font-size:0.78rem; color:var(--text-dim);">Add processes to view ML model class probabilities.</span>';
+      }
+    }
 
     // Key factors
     this.dom.aiFactorsList.innerHTML = '';
@@ -1013,6 +1168,77 @@ class AppController {
       li.textContent = lim;
       this.dom.aiConsList.appendChild(li);
     });
+  }
+
+  exportCsv() {
+    if (!this.processes || this.processes.length === 0) {
+      this.showToast('Add processes before exporting a report.', 'info');
+      return;
+    }
+    const res = this.currentScheduleResult;
+    const rows = [
+      ['Algorithm', this.selectedAlgorithm, 'Time Quantum', this.timeQuantum, 'Context Switch (ms)', this.contextSwitchOverhead],
+      [],
+      ['PID', 'Arrival Time', 'Burst Time', 'Priority', 'Completion Time', 'Turnaround Time', 'Waiting Time', 'Response Time']
+    ];
+    res.processResults.forEach(p => {
+      rows.push([p.pid, p.arrivalTime, p.burstTime, p.priority, p.completionTime, p.turnaroundTime, p.waitingTime, p.responseTime]);
+    });
+    rows.push([]);
+    rows.push(['Avg Waiting Time', res.metrics.avgWaitingTime]);
+    rows.push(['Avg Turnaround Time', res.metrics.avgTurnaroundTime]);
+    rows.push(['Avg Response Time', res.metrics.avgResponseTime]);
+    rows.push(['CPU Utilization (%)', res.metrics.cpuUtilization]);
+    rows.push(['Throughput (proc/ms)', res.metrics.throughput]);
+    rows.push(['Context Switches', res.metrics.contextSwitches]);
+
+    const csvContent = rows.map(r => r.join(',')).join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cpu_schedule_${this.selectedAlgorithm.toLowerCase()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast('Exported CSV report.', 'success');
+  }
+
+  initChatbot() {
+    this.chatbot = new SimulatorChatbot(() => ({
+      processes: this.processes,
+      selectedAlgorithm: this.selectedAlgorithm,
+      timeQuantum: this.timeQuantum,
+      contextSwitchOverhead: this.contextSwitchOverhead,
+      scheduleResult: this.currentScheduleResult,
+      recommendation: this.currentRecommendation
+    }));
+    this.chatbot.init();
+  }
+
+  initNavScrollSpy() {
+    const navLinks = document.querySelectorAll('.nav-link');
+    const sections = Array.from(navLinks)
+      .map(link => document.querySelector(link.getAttribute('href')))
+      .filter(Boolean);
+
+    navLinks.forEach(link => {
+      link.addEventListener('click', () => {
+        navLinks.forEach(l => l.classList.remove('active'));
+        link.classList.add('active');
+      });
+    });
+
+    if ('IntersectionObserver' in window && sections.length > 0) {
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            const id = `#${entry.target.id}`;
+            navLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === id));
+          }
+        });
+      }, { rootMargin: '-25% 0px -65% 0px' });
+      sections.forEach(sec => observer.observe(sec));
+    }
   }
 
   showToast(message, type = 'info') {

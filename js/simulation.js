@@ -12,19 +12,15 @@ export class SimulationEngine {
 
     this.currentTime = 0;
     this.state = 'IDLE'; // 'IDLE' | 'RUNNING' | 'PAUSED' | 'FINISHED'
-    this.speed = 1.0; // 0.5x, 1x, 2x, etc.
+    this.speed = 1.0;
     this.timer = null;
-    this.tickIntervalMs = 1000; // Base: 1 simulation unit = 1000ms at 1x
+    this.tickIntervalMs = 1000;
 
-    // Callbacks
     this.onTick = options.onTick || (() => {});
     this.onStateChange = options.onStateChange || (() => {});
     this.onFinish = options.onFinish || (() => {});
   }
 
-  /**
-   * Initializes the engine with schedule result data.
-   */
   load(scheduleResult, rawProcesses) {
     this.reset();
     this.timeline = scheduleResult.timeline || [];
@@ -41,21 +37,29 @@ export class SimulationEngine {
     }
   }
 
-  /**
-   * Determines the process running at a specific unit time `t`.
-   */
   getRunningSliceAt(t) {
     if (t >= this.totalDuration) return null;
     return this.timeline.find(slice => t >= slice.start && t < slice.end) || null;
   }
 
-  /**
-   * Derives current status of all processes at time `t`.
-   */
+  getExecutedTimeBefore(pid, t) {
+    let executed = 0;
+    for (const slice of this.timeline) {
+      if (slice.isIdle || slice.pid !== pid) continue;
+      if (slice.end <= t) {
+        executed += (slice.end - slice.start);
+      } else if (slice.start < t) {
+        executed += (t - slice.start);
+      }
+    }
+    return executed;
+  }
+
   getSimulationStateAt(t) {
     const runningSlice = this.getRunningSliceAt(t);
     const activePid = runningSlice ? runningSlice.pid : null;
     const isIdle = runningSlice ? runningSlice.isIdle : (t < this.totalDuration);
+    const isContextSwitch = runningSlice ? Boolean(runningSlice.isContextSwitch) : false;
 
     const completed = [];
     const ready = [];
@@ -65,23 +69,29 @@ export class SimulationEngine {
       const res = this.processResults.find(r => r.pid === p.pid);
       if (!res) continue;
 
+      const executed = this.getExecutedTimeBefore(p.pid, t);
+      const remainingBurst = Math.max(0, p.burstTime - executed);
+
       if (t >= res.completionTime) {
         completed.push({
           ...p,
           status: 'COMPLETED',
-          completionTime: res.completionTime
+          completionTime: res.completionTime,
+          remainingBurst: 0
         });
       } else if (p.arrivalTime > t) {
         waitingForArrival.push({
           ...p,
-          status: 'NOT_ARRIVED'
+          status: 'NOT_ARRIVED',
+          remainingBurst: p.burstTime
         });
       } else if (p.pid === activePid && !isIdle) {
         // Currently executing
       } else {
         ready.push({
           ...p,
-          status: 'READY'
+          status: 'READY',
+          remainingBurst
         });
       }
     }
@@ -91,6 +101,7 @@ export class SimulationEngine {
       totalDuration: this.totalDuration,
       activePid,
       isIdle,
+      isContextSwitch,
       runningSlice,
       readyQueue: ready,
       completedList: completed,

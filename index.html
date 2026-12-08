@@ -78,17 +78,35 @@
             </svg>
             SJF (Shortest Job First)
           </button>
+          <button class="algo-pill" data-algo="SRTF">
+            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            SRTF (Preemptive SJF)
+          </button>
           <button class="algo-pill" data-algo="PRIORITY">
             <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
             </svg>
-            Priority Scheduling (Non-Preemptive)
+            Priority (Non-Preemptive)
+          </button>
+          <button class="algo-pill" data-algo="PRIORITY_PREEMPTIVE">
+            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Priority (Preemptive)
           </button>
           <button class="algo-pill" data-algo="RR">
             <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
             Round Robin (RR)
+          </button>
+          <button class="algo-pill" data-algo="AI_ADAPTIVE">
+            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+            AI Adaptive
           </button>
 
           <!-- Round Robin Quantum Setting -->
@@ -97,6 +115,19 @@
             <input type="number" id="inputQuantum" class="quantum-input" min="1" max="100" value="2">
             <span style="font-size: 0.75rem; color: var(--text-dim);">ms</span>
           </div>
+
+          <!-- Context Switch Overhead Setting -->
+          <div id="csOverheadContainer" class="quantum-control">
+            <label for="inputCsOverhead"><strong>Context Switch:</strong></label>
+            <input type="number" id="inputCsOverhead" class="quantum-input" min="0" max="20" value="0">
+            <span style="font-size: 0.75rem; color: var(--text-dim);">ms</span>
+          </div>
+
+          <!-- Aging Toggle (for Preemptive Priority) -->
+          <label id="agingContainer" class="toggle-pill" style="display: none;" title="Gradually increases priority of waiting processes every 5ms to prevent starvation">
+            <input type="checkbox" id="toggleAging">
+            <span>Enable Aging</span>
+          </label>
         </div>
 
         <!-- Simulation Playback & Speed Controls -->
@@ -128,7 +159,7 @@
             </button>
           </div>
 
-          <div class="speed-control">
+          <div class="speed-control" style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
             <span>Speed:</span>
             <select id="selectSpeed" class="speed-select">
               <option value="0.5">0.5x (Slow)</option>
@@ -136,6 +167,12 @@
               <option value="2.0">2.0x (Fast)</option>
               <option value="4.0">4.0x (Hyper)</option>
             </select>
+            <button id="btnExportCsv" class="btn btn-secondary btn-sm" title="Export Metrics & Comparison as CSV">
+              Export CSV
+            </button>
+            <button id="btnPrintReport" class="btn btn-secondary btn-sm" title="Print or Save Lab Report as PDF">
+              Print Report
+            </button>
           </div>
         </div>
       </div>
@@ -453,7 +490,7 @@
             </div>
           </div>
 
-          <div style="font-size: 0.78rem; color: var(--text-dim); margin-top: 1rem;">
+          <div id="aiVerdictSubtext" style="font-size: 0.78rem; color: var(--text-dim); margin-top: 1rem;">
             Awaiting input processes to calculate metrics and algorithm recommendation.
           </div>
         </div>
@@ -465,7 +502,14 @@
           </p>
 
           <div>
-            <span class="input-label" style="display:block; margin-bottom: 0.4rem;">Observed Workload Factors</span>
+            <span class="input-label" style="display:block; margin-bottom: 0.4rem;">ML Softmax Classifier Probabilities</span>
+            <div class="ml-prob-grid" id="mlProbGrid">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <div>
+            <span class="input-label" style="display:block; margin-bottom: 0.4rem;">Observed Workload Factors &amp; Burst Prediction</span>
             <div class="ai-factors-list" id="aiFactorsList">
               <!-- Populated by JS -->
             </div>
@@ -491,7 +535,7 @@
             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span>Explainable rule-based heuristics engine. Decoupled architecture designed for plug-and-play integration with trained Machine Learning models.</span>
+            <span>Hybrid ML Softmax Classifier + Exponential Averaging Burst Predictor + Live Benchmark Verification.</span>
           </div>
         </div>
       </div>
@@ -552,6 +596,44 @@
 
   <!-- Toast Notification Container -->
   <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Interactive OS & Simulator Assistant Chatbot -->
+  <div class="chatbot-widget">
+    <div class="chatbot-panel" id="chatbotPanel" aria-label="OS Scheduling Assistant">
+      <div class="chatbot-header">
+        <div class="chatbot-header-title">
+          <span class="chatbot-status-dot"></span>
+          <div>
+            <strong>OS &amp; AI Assistant</strong>
+            <div style="font-size: 0.7rem; color: var(--text-muted);">Simulator Guide &amp; Algorithm Doubt Solver</div>
+          </div>
+        </div>
+        <button id="chatbotCloseBtn" class="btn-icon" title="Close Chat" style="color: var(--text-muted);">✕</button>
+      </div>
+
+      <div class="chatbot-quick-chips">
+        <button class="chatbot-chip" data-prompt="How do I use this simulator?">How to use</button>
+        <button class="chatbot-chip" data-prompt="Analyze my current workload">Analyze my data</button>
+        <button class="chatbot-chip" data-prompt="Explain SRTF vs SJF">SRTF vs SJF</button>
+        <button class="chatbot-chip" data-prompt="What is Convoy Effect?">Convoy Effect</button>
+        <button class="chatbot-chip" data-prompt="Show TAT and WT formulas">Formulas</button>
+      </div>
+
+      <div class="chatbot-messages" id="chatbotMessages"></div>
+
+      <div class="chatbot-input-row">
+        <input type="text" id="chatbotInput" class="chatbot-input" placeholder="Ask about simulator or OS algorithms..." autocomplete="off">
+        <button id="chatbotSendBtn" class="btn btn-primary btn-sm">Send</button>
+      </div>
+    </div>
+
+    <button id="chatbotToggleBtn" class="chatbot-toggle-btn" aria-expanded="false" title="Open OS & Simulator Assistant">
+      <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+      </svg>
+      <span>Ask AI Tutor</span>
+    </button>
+  </div>
 
   <!-- Footer -->
   <footer class="footer">

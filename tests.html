@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CPU Scheduling Simulator - Automated Test Suite</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 2rem; }
+    .pass { color: #10b981; }
+    .fail { color: #f43f5e; font-weight: bold; }
+    pre { background: #1e293b; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>Automated Test Suite</h1>
+  <div id="summary">Running tests...</div>
+  <ul id="results"></ul>
+
+  <script type="module">
+    import {
+      scheduleFCFS,
+      scheduleSJF,
+      scheduleSRTF,
+      schedulePriority,
+      schedulePriorityPreemptive,
+      scheduleRoundRobin,
+      scheduleAIAdaptive,
+      runAlgorithm
+    } from './js/algorithms.js';
+    import {
+      analyzeWorkload,
+      predictNextBurst,
+      classifyWorkloadML,
+      generateRecommendation
+    } from './js/aiRecommender.js';
+    import { SimulationEngine } from './js/simulation.js';
+    import { SimulatorChatbot } from './js/chatbot.js';
+
+    const resultsEl = document.getElementById('results');
+    const summaryEl = document.getElementById('summary');
+    let passed = 0;
+    let failed = 0;
+
+    function assert(condition, name, details = '') {
+      const li = document.createElement('li');
+      if (condition) {
+        passed++;
+        li.className = 'pass';
+        li.textContent = `PASS: ${name}`;
+      } else {
+        failed++;
+        li.className = 'fail';
+        li.textContent = `FAIL: ${name} ${details ? '— ' + details : ''}`;
+      }
+      resultsEl.appendChild(li);
+    }
+
+    // 1. Empty input edge case
+    for (const algo of ['FCFS', 'SJF', 'SRTF', 'PRIORITY', 'PRIORITY_PREEMPTIVE', 'RR', 'AI_ADAPTIVE']) {
+      const res = runAlgorithm(algo, [], 2);
+      assert(res.timeline.length === 0 && res.processResults.length === 0 && res.metrics.avgWaitingTime === 0, `${algo} handles empty process list`);
+    }
+
+    // 2. Single process with initial idle gap (AT=5, BT=4)
+    const singleIdle = [{ pid: 'P1', arrivalTime: 5, burstTime: 4, priority: 1 }];
+    const fcfsIdle = scheduleFCFS(singleIdle);
+    assert(fcfsIdle.timeline.length === 2 && fcfsIdle.timeline[0].isIdle && fcfsIdle.timeline[0].end === 5, 'FCFS inserts IDLE block before AT=5');
+    assert(fcfsIdle.processResults[0].completionTime === 9 && fcfsIdle.processResults[0].waitingTime === 0, 'FCFS single process CT=9, WT=0');
+    assert(fcfsIdle.metrics.cpuUtilization === 44.44, `FCFS CPU Utilization with idle gap (${fcfsIdle.metrics.cpuUtilization}%)`);
+
+    // 3. Standard textbook workload
+    const std = [
+      { pid: 'P1', arrivalTime: 0, burstTime: 8, priority: 3 },
+      { pid: 'P2', arrivalTime: 1, burstTime: 4, priority: 1 },
+      { pid: 'P3', arrivalTime: 2, burstTime: 9, priority: 4 },
+      { pid: 'P4', arrivalTime: 3, burstTime: 5, priority: 2 }
+    ];
+
+    const srtfRes = scheduleSRTF(std);
+    // Expected SRTF CTs: P2=5, P4=10, P1=17, P3=26 -> AWT = ((17-8)+(5-1-4)+(26-2-9)+(10-3-5))/4 = (9+0+15+2)/4 = 6.5
+    const p1Srtf = srtfRes.processResults.find(p => p.pid === 'P1');
+    const p2Srtf = srtfRes.processResults.find(p => p.pid === 'P2');
+    const p3Srtf = srtfRes.processResults.find(p => p.pid === 'P3');
+    const p4Srtf = srtfRes.processResults.find(p => p.pid === 'P4');
+    assert(p2Srtf.completionTime === 5 && p4Srtf.completionTime === 10 && p1Srtf.completionTime === 17 && p3Srtf.completionTime === 26, 'SRTF exact completion times (P2=5, P4=10, P1=17, P3=26)');
+    assert(srtfRes.metrics.avgWaitingTime === 6.5, `SRTF Avg Waiting Time = 6.5 (got ${srtfRes.metrics.avgWaitingTime})`);
+
+    const sjfRes = scheduleSJF(std);
+    assert(sjfRes.metrics.avgWaitingTime > srtfRes.metrics.avgWaitingTime, 'SRTF achieves lower AWT than non-preemptive SJF on staggered workload');
+
+    // 4. Priority Non-Preemptive vs Preemptive + Aging
+    const prioNp = schedulePriority(std);
+    const prioP = schedulePriorityPreemptive(std);
+    const prioPAging = schedulePriorityPreemptive(std, { enableAging: true, agingInterval: 3 });
+    assert(prioNp.processResults.length === 4 && prioP.processResults.length === 4 && prioPAging.processResults.length === 4, 'Priority NP, Preemptive, and Aging complete all processes');
+
+    // 5. Round Robin quantum slice visibility & context switch overhead
+    const rrRes = scheduleRoundRobin(std, 2);
+    assert(rrRes.timeline.length > 4, `RR preserves individual quantum slices (count=${rrRes.timeline.length})`);
+
+    const rrWithCs = scheduleRoundRobin(std, 2, { contextSwitchOverhead: 1 });
+    const csBlocks = rrWithCs.timeline.filter(s => s.isContextSwitch);
+    assert(csBlocks.length > 0 && rrWithCs.metrics.totalExecutionTime > rrRes.metrics.totalExecutionTime, 'Context Switch Overhead inserts CS blocks and increases makespan');
+
+    // 6. AI Adaptive Scheduler
+    const aiRes = scheduleAIAdaptive(std);
+    assert(aiRes.processResults.length === 4 && aiRes.metrics.totalExecutionTime === 26, 'AI Adaptive completes all processes with full CPU utilization');
+
+    // 7. ML Classifier, Exponential Averaging & Recommendation
+    const convoy = [
+      { pid: 'P1', arrivalTime: 0, burstTime: 18, priority: 3 },
+      { pid: 'P2', arrivalTime: 1, burstTime: 2, priority: 2 },
+      { pid: 'P3', arrivalTime: 2, burstTime: 3, priority: 1 },
+      { pid: 'P4', arrivalTime: 3, burstTime: 1, priority: 4 }
+    ];
+    const wl = analyzeWorkload(convoy);
+    assert(wl.hasConvoyRisk === true, 'Workload analyzer detects Convoy Effect');
+
+    const ml = classifyWorkloadML(wl, 2);
+    const probSum = Object.values(ml.probabilities).reduce((a, b) => a + b, 0);
+    assert(Math.abs(probSum - 100) < 1.5, `ML Softmax probabilities sum to ~100% (got ${probSum.toFixed(1)}%)`);
+
+    const bp = predictNextBurst(convoy, 0.5, 5);
+    assert(bp.history.length === 4 && bp.predictedBurst > 0, 'Exponential Averaging predicts next CPU burst');
+
+    const rec = generateRecommendation(convoy, 2);
+    assert(rec.recommendedAlgorithm === 'SRTF' || rec.recommendedAlgorithm === 'SJF', `AI recommends SRTF/SJF for Convoy Effect (got ${rec.recommendedAlgorithm})`);
+
+    // 8. SimulationEngine state at t=0, mid, end
+    const sim = new SimulationEngine();
+    sim.load(srtfRes, std);
+    const s0 = sim.getSimulationStateAt(0);
+    const sMid = sim.getSimulationStateAt(2);
+    const sEnd = sim.getSimulationStateAt(26);
+    assert(s0.activePid === 'P1' && sMid.activePid === 'P2' && sEnd.completedList.length === 4, 'SimulationEngine tracks active process and completions accurately');
+
+    // 9. Chatbot 22-question suite (Default, Explanation, Comparison, Numerical, Follow-up, Simulator, Fallback)
+    const bot = new SimulatorChatbot(() => ({ processes: convoy, selectedAlgorithm: 'FCFS', scheduleResult: scheduleFCFS(convoy), recommendation: rec }));
+
+    // Default Mode (short, direct)
+    const q1 = bot.generateReply('What is FCFS?');
+    assert(q1.includes('Non-Preemptive') && !q1.includes('Small Example'), 'Q1 Default: What is FCFS? (short, no example)');
+    // Follow-up Explanation Mode
+    const q2 = bot.generateReply('Explain this with an example');
+    assert(q2.includes('Small Example') && q2.includes('FCFS'), 'Q2 Follow-up Explanation: Explain this with an example');
+
+    const q3 = bot.generateReply('What is SJF?');
+    assert(q3.includes('smallest Burst Time') && !q3.includes('Small Example'), 'Q3 Default: What is SJF?');
+    const q4 = bot.generateReply('Explain SRTF step by step');
+    assert(q4.includes('Small Example') && q4.includes('preempts'), 'Q4 Explanation: Explain SRTF step by step');
+    const q5 = bot.generateReply('What is Priority scheduling?');
+    assert(q5.includes('Lower number = Higher priority'), 'Q5 Default: What is Priority scheduling?');
+    const q6 = bot.generateReply('Explain Preemptive Priority');
+    assert(q6.includes('Small Example') && q6.includes('Aging'), 'Q6 Explanation: Explain Preemptive Priority');
+    const q7 = bot.generateReply('What is Round Robin?');
+    assert(q7.includes('Time Quantum') && !q7.includes('Small Example'), 'Q7 Default: What is Round Robin?');
+    const q8 = bot.generateReply('How does AI Adaptive work?');
+    assert(q8.includes('0.55') && q8.includes('80th percentile'), 'Q8 Explanation: How does AI Adaptive work?');
+
+    // Comparison Mode
+    const q9 = bot.generateReply('Difference between SJF and SRTF');
+    assert(q9.includes('| Feature | SJF | SRTF |'), 'Q9 Comparison: SJF vs SRTF table');
+    const q10 = bot.generateReply('Compare FCFS vs SJF');
+    assert(q10.includes('| Feature | FCFS | SJF |'), 'Q10 Comparison: FCFS vs SJF table');
+    const q11 = bot.generateReply('Difference between waiting time and turnaround time');
+    assert(q11.includes('| Metric | Formula | Meaning |') && q11.includes('CT - AT'), 'Q11 Comparison: WT vs TAT table');
+
+    // Numerical Mode + Follow-up
+    const q12 = bot.generateReply('Calculate FCFS for P1(0,4), P2(1,3)');
+    assert(q12.includes('| P1 | 0 | 4 | 4 | 4 | 0 |') && q12.includes('Avg WT:** 1.5 ms'), 'Q12 Numerical FCFS: P1(0,4), P2(1,3) -> Avg WT 1.5 ms');
+    const q13 = bot.generateReply('Now try with SJF');
+    assert(q13.includes('SJF Result') && q13.includes('| P2 | 1 | 3 | 7 | 6 | 3 |'), 'Q13 Follow-up Numerical: Now try with SJF');
+    const q14 = bot.generateReply('Calculate RR q=2 for AT=0,0 BT=4,2');
+    assert(q14.includes('RR (q=2) Result') && q14.includes('Avg WT:** 2 ms'), 'Q14 Numerical RR q=2: AT=0,0 BT=4,2 -> Avg WT 2 ms');
+    const q15 = bot.generateReply('Find TAT and WT if CT=10, AT=2, BT=5');
+    assert(q15.includes('8 ms') && q15.includes('3 ms'), 'Q15 Numerical Formula: CT=10, AT=2, BT=5 -> TAT=8, WT=3');
+
+    // Simulator Usage & Concepts
+    const q16 = bot.generateReply('How do I use this simulator?');
+    assert(q16.includes('Start Simulation'), 'Q16 Simulator Usage: How do I use this simulator?');
+    const q17 = bot.generateReply('What is CT Given mode?');
+    assert(q17.includes('CT Given in Question'), 'Q17 Simulator Usage: CT Given mode');
+    const q18 = bot.generateReply('What is Convoy Effect?');
+    assert(q18.includes('FCFS') && !q18.includes('Convoy Effect Example'), 'Q18 Default: What is Convoy Effect?');
+    const q19 = bot.generateReply('What is Aging?');
+    assert(q19.includes('Starvation'), 'Q19 Default: What is Aging?');
+    const q20 = bot.generateReply('What is Context Switch Overhead?');
+    assert(q20.includes('CS'), 'Q20 Default: Context Switch Overhead');
+    const q21 = bot.generateReply('Analyze my current workload');
+    assert(q21.includes('Live Summary (4 processes'), 'Q21 Live Context: Analyze my current workload');
+
+    // Unknown / Out-of-scope fallback
+    const q22 = bot.generateReply('What is virtual memory paging?');
+    assert(q22 === "I don't have enough information to answer that accurately.", 'Q22 Unknown/Out-of-scope: exact fallback message');
+
+    summaryEl.textContent = `TOTAL: ${passed + failed} | PASSED: ${passed} | FAILED: ${failed}`;
+    summaryEl.className = failed === 0 ? 'pass' : 'fail';
+  </script>
+</body>
+</html>

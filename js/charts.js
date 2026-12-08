@@ -6,16 +6,16 @@ let comparisonChartInstance = null;
 
 /**
  * Initializes or updates the algorithm comparison chart.
- * @param {HTMLCanvasElement} canvasElement 
- * @param {Object} benchmarkData - { FCFS, SJF, PRIORITY, RR }
+ * @param {HTMLCanvasElement} canvasElement
+ * @param {Object} benchmarkData
  */
 export function renderComparisonChart(canvasElement, benchmarkData) {
   if (!canvasElement || typeof Chart === 'undefined') {
     return;
   }
 
-  const algorithms = ['FCFS', 'SJF', 'Priority', 'Round Robin'];
-  const keys = ['FCFS', 'SJF', 'PRIORITY', 'RR'];
+  const algorithms = ['FCFS', 'SJF', 'SRTF', 'Priority (NP)', 'Priority (P)', 'Round Robin', 'AI Adaptive'];
+  const keys = ['FCFS', 'SJF', 'SRTF', 'PRIORITY', 'PRIORITY_PREEMPTIVE', 'RR', 'AI_ADAPTIVE'];
 
   const waitingTimes = keys.map(k => benchmarkData[k]?.metrics?.avgWaitingTime || 0);
   const turnaroundTimes = keys.map(k => benchmarkData[k]?.metrics?.avgTurnaroundTime || 0);
@@ -93,7 +93,7 @@ export function renderComparisonChart(canvasElement, benchmarkData) {
           color: '#94a3b8',
           font: {
             family: "'Inter', sans-serif",
-            size: 12,
+            size: 11,
             weight: '600'
           }
         }
